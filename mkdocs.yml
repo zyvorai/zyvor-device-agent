@@ -64,6 +64,7 @@ nav:
           - Industrial buses: INDUSTRIAL_BUSES.md
           - CAN capture: CAN_CAPTURE.md
           - Nodra J1939 hand-off: NODRA_J1939_HANDOFF.md
+          - Cloud sync design (proposal): CLOUD_SYNC_DESIGN.md
           - Nodra Modbus RTU contract: NODRA_MODBUS_RTU_CONTRACT.md
       - Security & identity:
           - mTLS enrollment: MTLS_ENROLLMENT.md
