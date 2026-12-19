@@ -10,7 +10,6 @@ use anyhow::Context;
 use p256::ecdsa::signature::{Signer, Verifier};
 use p256::ecdsa::{Signature, SigningKey, VerifyingKey};
 use p256::pkcs8::DecodePrivateKey;
-use p256::EncodedPoint;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -33,7 +32,7 @@ pub fn sign_pem(private_key_pem: &str, payload: &[u8]) -> anyhow::Result<Signatu
     let key = SigningKey::from_pkcs8_pem(private_key_pem)
         .context("parsing device private key for signature")?;
     let signature: Signature = key.sign(payload);
-    let point = key.verifying_key().to_encoded_point(false);
+    let point = key.verifying_key().to_sec1_point(false);
     Ok(SignatureBlock {
         algorithm: "ecdsa-p256".into(),
         digest_sha256: sha256_hex(payload),
@@ -50,8 +49,7 @@ pub fn verify(block: &SignatureBlock, payload: &[u8]) -> anyhow::Result<()> {
         anyhow::bail!("digest does not match payload");
     }
     let public_bytes = hex_decode(&block.public_key_sec1_hex).context("public key hex")?;
-    let point = EncodedPoint::from_bytes(public_bytes).context("SEC1 public key")?;
-    let verifying = VerifyingKey::from_encoded_point(&point)
+    let verifying = VerifyingKey::from_sec1_bytes(&public_bytes)
         .map_err(|_| anyhow::anyhow!("public key is not a P-256 point"))?;
     let sig_bytes = hex_decode(&block.signature_hex).context("signature hex")?;
     let signature = Signature::from_slice(&sig_bytes).context("P-256 signature")?;
