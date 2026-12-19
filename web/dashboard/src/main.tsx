@@ -3,9 +3,8 @@
 
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import {
-  Activity, Box, Cable, Camera, Cpu, Gauge as GaugeIcon, LogOut, Moon, Network, Radio, RefreshCw, Sun, Thermometer, Usb, Wifi
-} from 'lucide-react';
+import { Icon, IconTile, busTone } from './icons';
+import type { IconName } from './icons';
 import {
   age, AuthRequiredError, bitrate, bytes, cameraSnapshotUrl, cameraStreamUrl, consumeSse, duration,
   getCameras, getCanCaptureStatus, getCommissioning, getDoctor, getFindings, getIntegrations, getInventory,
@@ -17,7 +16,7 @@ import type {
   IntegrationStatus, Inventory, SensorSample
 } from './types';
 import Login from './Login';
-import { BoardArt, Gauge, Histogram, Mark, Ring, Spark } from './art';
+import { BoardArt, BusArt, Gauge, Histogram, Mark, PassportCard, Ring, Scope, Spark, SupportArt, ThermalMap, Topology } from './art';
 import { useTheme } from './theme';
 import './styles.css';
 
@@ -80,16 +79,16 @@ function perMinute(items: Array<{ at_unix_ms?: unknown }>, n = 15): number[] {
 
 type Page = 'Overview' | 'Passport' | 'Timeline' | 'Interfaces' | 'Diagnostics' | 'Support';
 const pages: Array<[Page, React.ReactNode]> = [
-  ['Overview', <GaugeIcon size={20} />], ['Passport', <Cpu size={20} />], ['Timeline', <Activity size={20} />],
-  ['Interfaces', <Cable size={20} />], ['Diagnostics', <Thermometer size={20} />], ['Support', <Box size={20} />]
+  ['Overview', <Icon name="overview" size={24} />], ['Passport', <Icon name="passport" size={24} />], ['Timeline', <Icon name="timeline" size={24} />],
+  ['Interfaces', <Icon name="interfaces" size={24} />], ['Diagnostics', <Icon name="diagnostics" size={24} />], ['Support', <Icon name="support" size={24} />]
 ];
 
 function Dot({ on }: { on: boolean }) { return <span className={`dot ${on ? 'dot-on' : 'dot-off'}`} />; }
 function StatusPill({ ok, children }: { ok: boolean; children: React.ReactNode }) {
   return <span className={`pill ${ok ? 'ok' : 'idle'}`}><Dot on={ok}/>{children}</span>;
 }
-function BusCard({ title, icon, values }: { title: string; icon: React.ReactNode; values: string[] }) {
-  return <div className="card bus-card"><div className="card-title">{icon}<span>{title}</span><b>{values.length}</b></div><div className="chips">{values.length ? values.map(v => <span key={v}>{v}</span>) : <em>Not detected</em>}</div></div>;
+function BusCard({ title, kind, values }: { title: string; kind: 'gpio' | 'i2c' | 'spi' | 'uart' | 'can' | 'usb'; values: string[] }) {
+  return <div className={`card bus-card bus-card-${kind}`}><div className="card-title"><IconTile name={kind} tone={busTone[kind]} /><span>{title}</span><b>{values.length}</b></div><BusArt kind={kind} count={values.length} /><div className="chips">{values.length ? values.map(v => <span key={v}>{v}</span>) : <em>Not detected</em>}</div></div>;
 }
 function ReadingValue({ sample }: { sample: SensorSample }) {
   const reading = sample.readings[0];
@@ -234,6 +233,12 @@ function App() {
   const feed = (timeline.length ? timeline : events) as Array<Record<string, unknown>>;
   const minutes = perMinute(feed as Array<{ at_unix_ms?: unknown }>);
   const mode = demo || !live ? 'Preview · demo data' : authRequired ? 'Authentication required' : streamLive ? 'Live device' : 'API live';
+  const links = {
+    left: [
+      { label: 'Ethernet', ok: ports.eth }, { label: 'Wi-Fi', ok: ports.wifi }, { label: 'CAN', ok: inventory.network.some(n => n.kind === 'can' && n.operstate === 'up') }, { label: 'USB', ok: ports.usb }
+    ],
+    right: [{ label: 'Nodra', ok: integrations.nodra_connected }, { label: 'Fleet', ok: integrations.fleet_projection_ready }]
+  };
   const maxIO = Math.max(1, ...inventory.network.map(n => Math.max(n.rx_bytes ?? 0, n.tx_bytes ?? 0)));
 
   return <div className="shell">
@@ -242,9 +247,9 @@ function App() {
       <div className="appbar-right">
         <StatusPill ok={live && !demo}>{mode}</StatusPill>
         <span className="serial">{inventory.device.serial}</span>
-        <button className="icon-btn" onClick={() => refresh()} aria-label="Refresh" title="Refresh"><RefreshCw size={17} className={refreshing ? 'spin' : ''} /></button>
-        <button className="icon-btn" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} title="Theme">{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button>
-        {(getToken() || demo) && <button className="icon-btn" onClick={demo ? () => { setDemo(false); setBooted(false); refresh(); } : signOut} aria-label={demo ? 'Leave demo' : 'Sign out'} title={demo ? 'Leave demo' : 'Sign out'}><LogOut size={17} /></button>}
+        <button className="icon-btn" onClick={() => refresh()} aria-label="Refresh" title="Refresh"><Icon name="refresh" size={18} className={refreshing ? 'spin' : ''} /></button>
+        <button className="icon-btn" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} title="Theme">{theme === 'dark' ? <Icon name="sun" size={18} /> : <Icon name="moon" size={18} />}</button>
+        {(getToken() || demo) && <button className="icon-btn" onClick={demo ? () => { setDemo(false); setBooted(false); refresh(); } : signOut} aria-label={demo ? 'Leave demo' : 'Sign out'} title={demo ? 'Leave demo' : 'Sign out'}><Icon name="signout" size={18} /></button>}
       </div>
     </header>
 
@@ -274,32 +279,39 @@ function App() {
         </section>
 
         <section className="duo">
-          <div className="card"><div className="section-head"><div><span className="eyebrow">NETWORK</span><h3>Traffic by interface</h3></div><Wifi/></div>{inventory.network.map(n => <div className="net-row" key={n.name}><div className="net-name"><Dot on={n.operstate === 'up'}/><b>{n.name}</b><span>{n.kind}</span></div><div className="net-bars"><div><i style={{ width: `${Math.max(2, ((n.rx_bytes ?? 0) / maxIO) * 100)}%` }} /><small>RX {bytes(n.rx_bytes)}</small></div><div><i className="tx" style={{ width: `${Math.max(2, ((n.tx_bytes ?? 0) / maxIO) * 100)}%` }} /><small>TX {bytes(n.tx_bytes)}</small></div></div></div>)}</div>
-          <div className="card"><div className="section-head"><div><span className="eyebrow">ACTIVITY</span><h3>Last 15 minutes</h3></div><Activity/></div><Histogram buckets={minutes} />{feed.length ? <div className="mini-feed">{feed.slice(-5).reverse().map((event, index) => <div key={`${String(event.kind)}-${index}`}><Dot on={!String(event.kind).includes('disconnected')}/><b>{String(event.kind)}</b><span>{typeof event.at_unix_ms === 'number' ? age(event.at_unix_ms as number) : ''}</span></div>)}</div> : <p className="muted">No events yet. They appear here as the agent observes changes.</p>}</div>
+          <div className="card"><div className="section-head"><div><span className="eyebrow">NETWORK</span><h3>Traffic by interface</h3></div><Icon name="wifi" /></div>{inventory.network.map(n => <div className="net-row" key={n.name}><div className="net-name"><Dot on={n.operstate === 'up'}/><b>{n.name}</b><span>{n.kind}</span></div><div className="net-bars"><div><i style={{ width: `${Math.max(2, ((n.rx_bytes ?? 0) / maxIO) * 100)}%` }} /><small>RX {bytes(n.rx_bytes)}</small></div><div><i className="tx" style={{ width: `${Math.max(2, ((n.tx_bytes ?? 0) / maxIO) * 100)}%` }} /><small>TX {bytes(n.tx_bytes)}</small></div></div></div>)}</div>
+          <div className="card"><div className="section-head"><div><span className="eyebrow">ACTIVITY</span><h3>Last 15 minutes</h3></div><Icon name="activity" /></div><Histogram buckets={minutes} />{feed.length ? <div className="mini-feed">{feed.slice(-5).reverse().map((event, index) => <div key={`${String(event.kind)}-${index}`}><Dot on={!String(event.kind).includes('disconnected')}/><b>{String(event.kind)}</b><span>{typeof event.at_unix_ms === 'number' ? age(event.at_unix_ms as number) : ''}</span></div>)}</div> : <p className="muted">No events yet. They appear here as the agent observes changes.</p>}</div>
         </section>
         <section className="strip"><div><b>{status.sensor_samples_total.toLocaleString()}</b><span>sensor samples</span></div><div><b>{status.sensor_sample_failures}</b><span>sample failures</span></div><div><b>{status.can_capture_frames_total.toLocaleString()}</b><span>CAN frames</span></div><div><b>{status.inventory_generation}</b><span>inventory generation</span></div><div><b>{status.event_subscribers}</b><span>event subscribers</span></div></section>
       </>}
 
-      {page === 'Passport' && <section className="content-grid"><div className="card wide"><span className="eyebrow">DEVICE PASSPORT</span><h2>{String(passport?.deviceId || inventory.device.serial)}</h2><p className="muted">Hardware identity, firmware, TPM policy and qualification for Fleet, Yard and support.</p><pre className="mono">{passport ? JSON.stringify(passport, null, 2) : 'Passport unavailable'}</pre></div></section>}
+      {page === 'Passport' && <section className="content-grid">
+        <div className="card wide passport-hero"><PassportCard id={String(passport?.deviceId || inventory.device.serial)} model={inventory.device.model} serial={inventory.device.serial} signed={Boolean(passport?.signature)} firmware={typeof passport?.firmware === 'string' ? passport.firmware : undefined} />
+          <div className="passport-facts"><span className="eyebrow">DEVICE PASSPORT</span><h2>{String(passport?.deviceId || inventory.device.serial)}</h2><p className="muted">Hardware identity, firmware, TPM policy and qualification for Fleet, Yard and support.</p>
+            <div className="facts">{([['shield', 'Signature', passport?.signature ? 'present' : 'none'], ['lock', 'TPM', String(passport?.tpm ?? 'unknown')], ['cpu', 'Machine id', inventory.device.machine_id], ['clock', 'Uptime', duration(inventory.system.uptime_seconds)]] as Array<[IconName, string, string]>).map(([icon, label, value]) => <div key={label}><IconTile name={icon} tone={label === 'Signature' ? 'green' : 'orange'} size={34} /><span>{label}</span><b>{value}</b></div>)}</div>
+          </div>
+        </div>
+        <div className="card wide"><span className="eyebrow">PASSPORT JSON</span><pre className="mono">{passport ? JSON.stringify(passport, null, 2) : 'Passport unavailable'}</pre></div></section>}
 
-      {page === 'Timeline' && <section className="diagnostic-layout"><div className="card event-card wide"><div className="section-head"><div><span className="eyebrow">FLIGHT RECORDER</span><h3>Last 15 minutes</h3></div><Activity/></div><Histogram buckets={minutes} height={84} /><div className="event-list">{(timeline.length ? timeline : events).slice().reverse().map((event, index) => <div className="event-row" key={`${String(event.kind)}-${index}`}><Dot on={!String(event.kind).includes('disconnected')}/><div><b>{String(event.kind)}</b><span>{typeof event.at_unix_ms === 'number' ? age(event.at_unix_ms as number) : ''}</span></div></div>)}</div></div></section>}
+      {page === 'Timeline' && <section className="diagnostic-layout"><div className="card event-card wide"><div className="section-head"><div><span className="eyebrow">FLIGHT RECORDER</span><h3>Last 15 minutes</h3></div><Icon name="activity" /></div><Scope buckets={minutes} /><div className="event-list">{(timeline.length ? timeline : events).slice().reverse().map((event, index) => <div className="event-row" key={`${String(event.kind)}-${index}`}><Dot on={!String(event.kind).includes('disconnected')}/><div><b>{String(event.kind)}</b><span>{typeof event.at_unix_ms === 'number' ? age(event.at_unix_ms as number) : ''}</span></div></div>)}</div></div></section>}
 
       {page === 'Interfaces' && <section className="content-grid">
-        <BusCard title="GPIO" icon={<Radio size={18}/>} values={inventory.buses.gpio_chips}/>
-        <BusCard title="I²C" icon={<Cable size={18}/>} values={inventory.buses.i2c}/>
-        <BusCard title="SPI" icon={<Cable size={18}/>} values={inventory.buses.spi}/>
-        <BusCard title="UART / Serial" icon={<Cable size={18}/>} values={inventory.buses.uart}/>
-        <BusCard title="CAN" icon={<Network size={18}/>} values={inventory.buses.can}/>
-        <BusCard title="USB" icon={<Usb size={18}/>} values={inventory.usb.map(u => `${u.product || 'USB device'} · ${u.path}`)}/>
-        <div className="card wide"><div className="section-head"><div><span className="eyebrow">NETWORK</span><h3>Interfaces</h3></div><Wifi/></div>{inventory.network.map(n => <div className="network-row network-rich" key={n.name}><div><Dot on={n.operstate === 'up'}/><b>{n.name}</b><span>{n.kind}</span><span>{n.addresses?.join(' · ') || 'no address'}</span></div><div><span>RX {bytes(n.rx_bytes)}</span><span>TX {bytes(n.tx_bytes)}</span><b>{n.operstate}</b></div></div>)}</div>
+        <div className="card wide topo-card"><div className="section-head"><div><span className="eyebrow">CONNECTIVITY</span><h3>How this device is connected</h3></div><Icon name="network" /></div><Topology left={links.left} right={links.right} /></div>
+        <BusCard title="GPIO" kind="gpio" values={inventory.buses.gpio_chips}/>
+        <BusCard title="I²C" kind="i2c" values={inventory.buses.i2c}/>
+        <BusCard title="SPI" kind="spi" values={inventory.buses.spi}/>
+        <BusCard title="UART / Serial" kind="uart" values={inventory.buses.uart}/>
+        <BusCard title="CAN" kind="can" values={inventory.buses.can}/>
+        <BusCard title="USB" kind="usb" values={inventory.usb.map(u => `${u.product || 'USB device'} · ${u.path}`)}/>
+        <div className="card wide"><div className="section-head"><div><span className="eyebrow">NETWORK</span><h3>Interfaces</h3></div><Icon name="wifi" /></div>{inventory.network.map(n => <div className="network-row network-rich" key={n.name}><div><Dot on={n.operstate === 'up'}/><b>{n.name}</b><span>{n.kind}</span><span>{n.addresses?.join(' · ') || 'no address'}</span></div><div><span>RX {bytes(n.rx_bytes)}</span><span>TX {bytes(n.tx_bytes)}</span><b>{n.operstate}</b></div></div>)}</div>
         <div className="card wide"><div className="section-head"><div><span className="eyebrow">CAN HEALTH</span><h3>{capture.enabled ? 'Capture running' : 'Capture off'}</h3></div><StatusPill ok={capture.enabled && !capture.last_error}>{capture.enabled ? 'RX only' : 'off'}</StatusPill></div>{inventory.industrial.can.map(can => <div className="io-line" key={can.name}><span>{can.name}</span><b>{can.can_state || can.operstate} · {bitrate(can.bitrate)}</b></div>)}<div className="can-frame-list">{canFrames.slice(-6).reverse().map(frame => <div className="can-frame-row" key={`${frame.interface}-${frame.sequence}`}><span>{frame.interface}</span><code>{frame.data_hex || '—'}</code><small>{age(frame.captured_at_unix_ms)}</small></div>)}</div></div>
-        <div className="card wide"><div className="section-head"><div><span className="eyebrow">SENSORS</span><h3>{sensors.length} {sensors.length === 1 ? 'sample' : 'samples'}</h3></div><Thermometer/></div>{sensors.length ? sensors.map(sample => <div className="io-line" key={sample.sensor_id}><span>{sample.sensor_id}</span><b>{sample.ok ? sample.quality : 'failed'}</b></div>) : <p className="muted">No sensor plugins have reported yet.</p>}</div>
-        <div className="card wide"><div className="section-head"><div><span className="eyebrow">CAMERAS</span><h3>{cameras.length} devices</h3></div><Camera/></div>{cameras.length ? cameras.map(camera => <article key={camera.id}><StatusPill ok={camera.capturing}>{camera.id}</StatusPill>{camera.capturing ? <img className="camera-stream" src={cameraUrls[camera.id] || cameraStreamUrl(camera.id)} alt={camera.id}/> : <a className="link-button" href={cameraSnapshotUrl(camera.id)} target="_blank" rel="noreferrer">Snapshot</a>}</article>) : <p className="muted">No cameras configured.</p>}</div>
+        <div className="card wide"><div className="section-head"><div><span className="eyebrow">SENSORS</span><h3>{sensors.length} {sensors.length === 1 ? 'sample' : 'samples'}</h3></div><Icon name="thermo" /></div>{sensors.length ? sensors.map(sample => <div className="io-line" key={sample.sensor_id}><span>{sample.sensor_id}</span><b>{sample.ok ? sample.quality : 'failed'}</b></div>) : <p className="muted">No sensor plugins have reported yet.</p>}</div>
+        <div className="card wide"><div className="section-head"><div><span className="eyebrow">CAMERAS</span><h3>{cameras.length} devices</h3></div><Icon name="camera" /></div>{cameras.length ? cameras.map(camera => <article key={camera.id}><StatusPill ok={camera.capturing}>{camera.id}</StatusPill>{camera.capturing ? <img className="camera-stream" src={cameraUrls[camera.id] || cameraStreamUrl(camera.id)} alt={camera.id}/> : <a className="link-button" href={cameraSnapshotUrl(camera.id)} target="_blank" rel="noreferrer">Snapshot</a>}</article>) : <p className="muted">No cameras configured.</p>}</div>
       </section>}
 
-      {page === 'Diagnostics' && <section className="diagnostic-layout"><div className="terminal card"><div className="terminal-head"><div className="lights"><i/><i/><i/></div><span>zyvor-device-agent doctor</span></div><pre>{doctor.checks.map(check => `${check.ok ? '✓' : '✕'} ${check.name.padEnd(22)} ${check.detail}`).join('\n') || 'No diagnostic checks returned.'}</pre></div><div className="card event-card"><div className="section-head"><div><span className="eyebrow">FINDINGS</span><h3>{findings.length || 'None'}</h3></div><Activity/></div>{findings.length ? findings.map((finding, index) => <div className="event-row" key={index}><div><b>{String(finding.observation)}</b><span>{String(finding.confidence)}</span><p className="muted">{Array.isArray(finding.likelyCauses) ? (finding.likelyCauses as string[]).join(', ') : ''}</p></div></div>) : <p className="muted">No rules matched. Edge AI inference remains not-configured.</p>}</div></section>}
+      {page === 'Diagnostics' && <><section className="duo diag-top"><div className="card"><div className="section-head"><div><span className="eyebrow">THERMAL</span><h3>{temp == null ? 'No thermal zone' : `${temp.toFixed(1)}°C hottest`}</h3></div><Icon name="thermo" /></div><ThermalMap zones={inventory.thermal} /></div><div className="card checks-card"><div className="section-head"><div><span className="eyebrow">DOCTOR</span><h3>{checksOk} of {checksTotal} checks passing</h3></div><Icon name="shield" /></div><div className="checks-body"><Ring value={checksTotal ? checksOk / checksTotal : 0} label={`${checksOk}/${checksTotal}`} tone={doctor.ok ? 'ok' : 'warn'} size={128} /><ul>{doctor.checks.map(c => <li key={c.name} className={c.ok ? 'ok' : 'bad'}><Icon name={c.ok ? 'check' : 'alert'} size={16} />{c.name}</li>)}</ul></div></div></section><section className="diagnostic-layout"><div className="terminal card"><div className="terminal-head"><div className="lights"><i/><i/><i/></div><span>zyvor-device-agent doctor</span></div><pre>{doctor.checks.map(check => `${check.ok ? '✓' : '✕'} ${check.name.padEnd(22)} ${check.detail}`).join('\n') || 'No diagnostic checks returned.'}</pre></div><div className="card event-card"><div className="section-head"><div><span className="eyebrow">FINDINGS</span><h3>{findings.length || 'None'}</h3></div><Icon name="activity" /></div>{findings.length ? findings.map((finding, index) => <div className="event-row" key={index}><div><b>{String(finding.observation)}</b><span>{String(finding.confidence)}</span><p className="muted">{Array.isArray(finding.likelyCauses) ? (finding.likelyCauses as string[]).join(', ') : ''}</p></div></div>) : <p className="muted">No rules matched. Edge AI inference remains not-configured.</p>}</div></section></>}
 
-      {page === 'Support' && <section className="content-grid"><div className="card wide"><span className="eyebrow">SUPPORT BUNDLE</span><h2>Redacted evidence for remote diagnosis</h2><p className="muted">Preview the manifest before export. Secrets, IPs, MACs and hostnames are redacted by default.</p><button type="button" onClick={() => previewSupportBundle().then((manifest) => setBundlePreview(JSON.stringify(manifest, null, 2))).catch((error) => setBundlePreview(String(error)))}>Preview manifest</button><pre className="mono">{bundlePreview || 'Click preview to inspect the signed manifest.'}</pre></div>
+      {page === 'Support' && <section className="content-grid"><div className="card wide"><div className="support-art-wrap"><SupportArt /></div><span className="eyebrow">SUPPORT BUNDLE</span><h2>Redacted evidence for remote diagnosis</h2><p className="muted">Preview the manifest before export. Secrets, IPs, MACs and hostnames are redacted by default.</p><button type="button" onClick={() => previewSupportBundle().then((manifest) => setBundlePreview(JSON.stringify(manifest, null, 2))).catch((error) => setBundlePreview(String(error)))}>Preview manifest</button><pre className="mono">{bundlePreview || 'Click preview to inspect the signed manifest.'}</pre></div>
         <div className="card"><span className="eyebrow">AUTHENTICATION</span><h3>Bearer token</h3><form className="auth-banner-form" onSubmit={(event) => { event.preventDefault(); saveToken(tokenInput); }}><input type="password" placeholder="Bearer token" value={tokenInput} onChange={(event) => setTokenInput(event.target.value)} aria-label="Bearer token" /><button type="submit">Save</button></form>{getToken() && <button className="link-button" onClick={() => saveToken('')}>Clear stored token</button>}</div></section>}
     </main>
   </div>;
