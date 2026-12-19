@@ -66,6 +66,7 @@ nav:
           - Nodra J1939 hand-off: NODRA_J1939_HANDOFF.md
           - Nodra Modbus RTU contract: NODRA_MODBUS_RTU_CONTRACT.md
       - Security & identity:
+          - MCP server for AI agents: MCP.md
           - mTLS enrollment: MTLS_ENROLLMENT.md
           - TPM2 identity: TPM2_IDENTITY.md
           - Privilege separation (bus helper): PRIVSEP.md

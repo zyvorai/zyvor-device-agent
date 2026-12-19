@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `agentctl mcp`: a read-only MCP server on stdio for AI agents. Sixteen `GET`-only tools over the
+  local API, token from `ZYVOR_DEVICE_AGENT_TOKEN`. See [`docs/MCP.md`](docs/MCP.md).
+
 ## 0.2.0 — 2026-09-21
 
 Trusted hardware passport and flight recorder. Upgrade notes:
