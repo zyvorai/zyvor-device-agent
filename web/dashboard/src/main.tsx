@@ -4,7 +4,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import {
-  Activity, Box, Cable, Camera, Cpu, Gauge, Network, Radio, RefreshCw, Thermometer, Usb, Wifi
+  Activity, Box, Cable, Camera, Cpu, Gauge as GaugeIcon, LogOut, Moon, Network, Radio, RefreshCw, Sun, Thermometer, Usb, Wifi
 } from 'lucide-react';
 import {
   age, AuthRequiredError, bitrate, bytes, cameraSnapshotUrl, cameraStreamUrl, consumeSse, duration,
@@ -16,6 +16,9 @@ import type {
   AgentEvent, AgentStatus, CameraCaptureStatus, CanCaptureStatus, CanFrame, DoctorReport,
   IntegrationStatus, Inventory, SensorSample
 } from './types';
+import Login from './Login';
+import { BoardArt, Gauge, Histogram, Mark, Ring, Spark } from './art';
+import { useTheme } from './theme';
 import './styles.css';
 
 const demoInventory: Inventory = {
@@ -60,18 +63,28 @@ const demoFrames: CanFrame[] = [
   { sequence: 18419, interface: 'can0', captured_at_unix_ms: Date.now() - 420, can_id: 0x0cf00400, extended: true, remote: false, error: false, fd: false, bitrate_switch: false, error_state_indicator: false, dlc: 8, data: [255,125,80,0,0,0,0,0], data_hex: 'FF7D500000000000' }
 ];
 const demoCameras: CameraCaptureStatus[] = [];
+const demoTemps = [44.1, 44.6, 45.2, 44.9, 45.8, 46.3, 46.0, 46.9, 47.4, 47.0, 47.2];
+
+/** One bucket per minute for the last `n` minutes, newest last. */
+function perMinute(items: Array<{ at_unix_ms?: unknown }>, n = 15): number[] {
+  const out = new Array<number>(n).fill(0);
+  const now = Date.now();
+  for (const item of items) {
+    if (typeof item.at_unix_ms !== 'number') continue;
+    const back = Math.floor((now - item.at_unix_ms) / 60000);
+    if (back >= 0 && back < n) out[n - 1 - back] += 1;
+  }
+  return out;
+}
 
 
 type Page = 'Overview' | 'Passport' | 'Timeline' | 'Interfaces' | 'Diagnostics' | 'Support';
 const pages: Array<[Page, React.ReactNode]> = [
-  ['Overview', <Gauge size={18} />], ['Passport', <Cpu size={18} />], ['Timeline', <Activity size={18} />],
-  ['Interfaces', <Cable size={18} />], ['Diagnostics', <Activity size={18} />], ['Support', <Box size={18} />]
+  ['Overview', <GaugeIcon size={20} />], ['Passport', <Cpu size={20} />], ['Timeline', <Activity size={20} />],
+  ['Interfaces', <Cable size={20} />], ['Diagnostics', <Thermometer size={20} />], ['Support', <Box size={20} />]
 ];
 
 function Dot({ on }: { on: boolean }) { return <span className={`dot ${on ? 'dot-on' : 'dot-off'}`} />; }
-function Metric({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return <div className="metric"><span>{label}</span><strong>{value}</strong>{hint && <small>{hint}</small>}</div>;
-}
 function StatusPill({ ok, children }: { ok: boolean; children: React.ReactNode }) {
   return <span className={`pill ${ok ? 'ok' : 'idle'}`}><Dot on={ok}/>{children}</span>;
 }
@@ -88,6 +101,7 @@ function ReadingValue({ sample }: { sample: SensorSample }) {
 }
 
 function App() {
+  const [theme, toggleTheme] = useTheme();
   const [page, setPage] = React.useState<Page>('Overview');
   const [inventory, setInventory] = React.useState<Inventory>(demoInventory);
   const [integrations, setIntegrations] = React.useState<IntegrationStatus>(demoIntegrations);
@@ -102,6 +116,9 @@ function App() {
   const [streamLive, setStreamLive] = React.useState(false);
   const [refreshing, setRefreshing] = React.useState(false);
   const [authRequired, setAuthRequired] = React.useState(false);
+  const [booted, setBooted] = React.useState(false);
+  const [demo, setDemo] = React.useState(false);
+  const [tempHist, setTempHist] = React.useState<number[]>(demoTemps);
   const [tokenInput, setTokenInput] = React.useState(getToken());
   const [wizard, setWizard] = React.useState(false);
   const [passport, setPassport] = React.useState<Record<string, unknown> | null>(null);
@@ -110,7 +127,8 @@ function App() {
   const [bundlePreview, setBundlePreview] = React.useState<string>('');
   const [cameraUrls, setCameraUrls] = React.useState<Record<string, string>>({});
 
-  const refresh = React.useCallback(async () => {
+  const refresh = React.useCallback(async (): Promise<'ok' | 'auth' | 'down'> => {
+    if (demo) return 'ok';
     setRefreshing(true);
     try {
       const [inv, ints, samples, checks, agent, recent, captureStatus, frames, cameraStatuses, pass, found, recorded, commissioning] = await Promise.all([
@@ -118,19 +136,37 @@ function App() {
         getPassport().catch(() => null), getFindings().catch(() => []), getRecorder('15m').catch(() => []), getCommissioning().catch(() => null)
       ]);
       setInventory(inv); setIntegrations(ints); setSensors(samples); setDoctor(checks); setStatus(agent); setEvents(recent.slice(-40)); setCapture(captureStatus); setCanFrames(frames.slice(-32)); setCameras(cameraStatuses); setPassport(pass); setFindings(found); setTimeline(recorded); setLive(true); setAuthRequired(false);
+      const hottest = inv.thermal.map(z => z.celsius).filter((v): v is number => v != null).sort((a, b) => b - a)[0];
+      if (hottest != null) setTempHist(history => [...(live ? history : []), hottest].slice(-30));
       if (commissioning?.needsWizard && window.localStorage.getItem('zyvor-wizard-dismissed') !== '1') setWizard(true);
+      return 'ok';
     } catch (error) {
       setLive(false);
-      setAuthRequired(error instanceof AuthRequiredError);
+      const needsAuth = error instanceof AuthRequiredError;
+      setAuthRequired(needsAuth);
+      return needsAuth ? 'auth' : 'down';
     }
-    finally { setRefreshing(false); }
-  }, []);
+    finally { setRefreshing(false); setBooted(true); }
+  }, [demo, live]);
 
   const saveToken = React.useCallback((value: string) => {
     setToken(value.trim());
     setTokenInput(value.trim());
     refresh();
   }, [refresh]);
+
+  const signIn = React.useCallback(async (value: string) => {
+    setToken(value.trim());
+    setTokenInput(value.trim());
+    return (await refresh()) === 'ok';
+  }, [refresh]);
+
+  const signOut = React.useCallback(() => {
+    setToken('');
+    setTokenInput('');
+    setLive(false);
+    setAuthRequired(true);
+  }, []);
 
   React.useEffect(() => {
     // Standard fetch-on-mount: refresh() sets a "refreshing" flag synchronously
@@ -143,7 +179,7 @@ function App() {
   }, [refresh]);
 
   React.useEffect(() => {
-    if (authRequired) return;
+    if (authRequired || demo) return;
     const controller = new AbortController();
     consumeSse('/api/v1/events', (_event, data) => {
       try {
@@ -154,10 +190,10 @@ function App() {
       } catch { /* ignore malformed event */ }
     }, controller.signal).catch(() => setStreamLive(false));
     return () => controller.abort();
-  }, [refresh, authRequired, tokenInput]);
+  }, [refresh, authRequired, demo, tokenInput]);
 
   React.useEffect(() => {
-    if (!capture.enabled || authRequired) return;
+    if (!capture.enabled || authRequired || demo) return;
     const controller = new AbortController();
     consumeSse('/api/v1/can/frames/stream', (event, data) => {
       if (event !== 'can.frame') return;
@@ -167,7 +203,7 @@ function App() {
       } catch { /* ignore malformed frame */ }
     }, controller.signal).catch(() => undefined);
     return () => controller.abort();
-  }, [capture.enabled, authRequired, tokenInput]);
+  }, [capture.enabled, authRequired, demo, tokenInput]);
 
   React.useEffect(() => {
     let cancel = false;
@@ -177,40 +213,76 @@ function App() {
     return () => { cancel = true; };
   }, [cameras, tokenInput]);
 
-  const temp = inventory.thermal.map(z => z.celsius).filter((v): v is number => v != null).sort((a, b) => b - a)[0];
-  const busCount = inventory.buses.gpio_chips.length + inventory.buses.i2c.length + inventory.buses.spi.length + inventory.buses.uart.length + inventory.buses.can.length;
+  if (authRequired && !demo) {
+    return <Login initialToken={getToken()} onSubmit={signIn} onDemo={() => { setDemo(true); setAuthRequired(false); setBooted(true); }} theme={theme} onToggleTheme={toggleTheme} />;
+  }
+  if (!booted) return <div className="splash" role="status" aria-label="Connecting"><Mark size={58} /><span>Connecting…</span></div>;
 
-  return <div className="app-shell">
-    <aside className="sidebar">
-      <div className="brand"><div className="brand-mark">Z</div><div><strong>Device Agent</strong><span>Zyvor Edge</span></div></div>
-      <nav>{pages.map(([name, icon]) => <button key={name} className={page === name ? 'active' : ''} onClick={() => setPage(name)}>{icon}<span>{name}</span></button>)}</nav>
-      <div className="side-foot"><StatusPill ok={live && streamLive}>{authRequired ? 'Authentication required' : live ? (streamLive ? 'Live device' : 'API live') : 'Preview mode'}</StatusPill><span>v{status.version} · Zyvor Production Licence</span></div>
-    </aside>
+  const temp = inventory.thermal.map(z => z.celsius).filter((v): v is number => v != null).sort((a, b) => b - a)[0];
+  const busGroups: Array<[string, number]> = [
+    ['GPIO', inventory.buses.gpio_chips.length], ['I²C', inventory.buses.i2c.length], ['SPI', inventory.buses.spi.length],
+    ['UART', inventory.buses.uart.length], ['CAN', inventory.buses.can.length]
+  ];
+  const busCount = busGroups.reduce((sum, [, n]) => sum + n, 0);
+  const checksOk = doctor.checks.filter(c => c.ok).length;
+  const checksTotal = doctor.checks.length;
+  const ports = {
+    eth: inventory.network.some(n => n.kind === 'ethernet' && n.operstate === 'up'),
+    can: inventory.buses.can.length > 0, usb: inventory.usb.length > 0, uart: inventory.buses.uart.length > 0,
+    wifi: inventory.network.some(n => n.kind === 'wifi' && n.operstate === 'up')
+  };
+  const feed = (timeline.length ? timeline : events) as Array<Record<string, unknown>>;
+  const minutes = perMinute(feed as Array<{ at_unix_ms?: unknown }>);
+  const mode = demo || !live ? 'Preview · demo data' : authRequired ? 'Authentication required' : streamLive ? 'Live device' : 'API live';
+  const maxIO = Math.max(1, ...inventory.network.map(n => Math.max(n.rx_bytes ?? 0, n.tx_bytes ?? 0)));
+
+  return <div className="shell">
+    <header className="appbar">
+      <div className="appbar-brand"><Mark size={32} /><b>Device Agent</b></div>
+      <div className="appbar-right">
+        <StatusPill ok={live && !demo}>{mode}</StatusPill>
+        <span className="serial">{inventory.device.serial}</span>
+        <button className="icon-btn" onClick={() => refresh()} aria-label="Refresh" title="Refresh"><RefreshCw size={17} className={refreshing ? 'spin' : ''} /></button>
+        <button className="icon-btn" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} title="Theme">{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button>
+        {(getToken() || demo) && <button className="icon-btn" onClick={demo ? () => { setDemo(false); setBooted(false); refresh(); } : signOut} aria-label={demo ? 'Leave demo' : 'Sign out'} title={demo ? 'Leave demo' : 'Sign out'}><LogOut size={17} /></button>}
+      </div>
+    </header>
+
+    <nav className="dock" aria-label="Sections">
+      {pages.map(([name, icon]) => <button key={name} className={page === name ? 'active' : ''} onClick={() => setPage(name)} aria-label={name} aria-current={page === name ? 'page' : undefined}>{icon}<span className="tip">{name}</span></button>)}
+    </nav>
 
     <main>
-      <header><div><span className="eyebrow">{inventory.device.vendor} · {inventory.system.arch}</span><h1>{page}</h1></div><div className="header-actions"><span className="serial">{inventory.device.serial}</span><button className="refresh" onClick={refresh} aria-label="Refresh"><RefreshCw size={17} className={refreshing ? 'spin' : ''}/></button></div></header>
+      <div className="page-head"><span className="eyebrow">{inventory.device.vendor} · {inventory.system.arch}</span><h1>{page}</h1></div>
 
-      {authRequired && <section className="card auth-banner" role="alert">
-        <div><span className="eyebrow">AUTHENTICATION REQUIRED</span><h3>This Device Agent requires a bearer token</h3><p className="muted">Enter the token issued when the agent was deployed (see <code>scripts/deploy-remote.sh</code>'s output, or <code>sudo cat /etc/zyvor/device-agent/auth/bearer.token</code>).</p></div>
-        <form className="auth-banner-form" onSubmit={(event) => { event.preventDefault(); saveToken(tokenInput); }}>
-          <input type="password" placeholder="Bearer token" value={tokenInput} onChange={(event) => setTokenInput(event.target.value)} aria-label="Bearer token" />
-          <button type="submit">Connect</button>
-        </form>
-      </section>}
-
-      {wizard && <section className="card auth-banner" role="dialog">
+      {wizard && <section className="card notice" role="dialog" aria-label="First run">
         <div><span className="eyebrow">FIRST RUN</span><h3>Commission this device without editing TOML first</h3><p className="muted">Review the Overview, then set a bearer token or enroll with Fleet. Minew silicon is not certified until a physical HIL run is signed.</p></div>
-        <button type="button" onClick={() => { window.localStorage.setItem('zyvor-wizard-dismissed', '1'); setWizard(false); }}>Continue</button>
+        <button type="button" className="btn-primary" onClick={() => { window.localStorage.setItem('zyvor-wizard-dismissed', '1'); setWizard(false); }}>Continue</button>
       </section>}
 
       {page === 'Overview' && <>
-        <section className="hero card"><div><span className="eyebrow">TRUSTED HARDWARE PASSPORT</span><h2>{inventory.device.model}</h2><p>{inventory.device.hostname} reports health, identity, Fleet and Nodra status for remote diagnosis.</p><div className="hero-pills"><StatusPill ok={doctor.ok}>Healthy</StatusPill><StatusPill ok={integrations.nodra_connected}>Nodra</StatusPill><StatusPill ok={integrations.fleet_projection_ready}>Fleet</StatusPill><StatusPill ok={Boolean(passport?.signature)}>Passport signed</StatusPill></div></div><div className="orb"><Cpu size={44}/><span>{inventory.system.cpu_cores} core</span></div></section>
-        <section className="metrics-grid"><Metric label="CPU" value={`${inventory.system.cpu_cores} cores`} hint={inventory.system.cpu_model}/><Metric label="Memory" value={bytes(inventory.system.memory_bytes)} hint={inventory.system.os}/><Metric label="Temperature" value={temp == null ? '—' : `${temp.toFixed(1)}°C`} hint={inventory.thermal[0]?.kind || 'No thermal zone'}/><Metric label="Interfaces" value={`${busCount}`} hint={`${sensors.filter(s => s.ok).length} sensors ok`}/></section>
+        <section className="hero card">
+          <div className="hero-copy"><span className="eyebrow">TRUSTED HARDWARE PASSPORT</span><h2>{inventory.device.model}</h2><p>{inventory.device.hostname} reports health, identity, Fleet and Nodra status for remote diagnosis.</p><div className="hero-pills"><StatusPill ok={doctor.ok}>Healthy</StatusPill><StatusPill ok={integrations.nodra_connected}>Nodra</StatusPill><StatusPill ok={integrations.fleet_projection_ready}>Fleet</StatusPill><StatusPill ok={Boolean(passport?.signature)}>Passport signed</StatusPill></div></div>
+          <div className="hero-art"><BoardArt ports={ports} /></div>
+        </section>
+
+        <section className="tiles">
+          <div className="tile"><span className="tile-label">Health</span><div className="tile-body"><Ring value={checksTotal ? checksOk / checksTotal : 0} label={`${checksOk}/${checksTotal}`} tone={doctor.ok ? 'ok' : 'warn'} /></div><small>{doctor.ok ? 'All checks passing' : `${checksTotal - checksOk} check${checksTotal - checksOk === 1 ? '' : 's'} failing`}</small></div>
+          <div className="tile"><span className="tile-label">Temperature</span><div className="tile-body gauge-wrap"><Gauge value={temp ?? null} /><strong className="gauge-value">{temp == null ? '—' : `${temp.toFixed(1)}°C`}</strong></div><Spark data={tempHist} width={190} height={34} /></div>
+          <div className="tile"><span className="tile-label">Uptime</span><strong className="tile-big">{duration(inventory.system.uptime_seconds)}</strong><div className="cores" aria-label={`${inventory.system.cpu_cores} CPU cores`}>{Array.from({ length: Math.min(inventory.system.cpu_cores, 32) }).map((_, i) => <i key={i} />)}</div><small>{inventory.system.cpu_cores} cores · {bytes(inventory.system.memory_bytes)} RAM · {bytes(inventory.system.storage_bytes)} disk</small></div>
+          <div className="tile"><span className="tile-label">Interfaces</span><strong className="tile-big">{busCount}</strong><div className="stack" role="img" aria-label="Interfaces by type">{busGroups.map(([name, n]) => n > 0 && <i key={name} style={{ flexGrow: n }} className={`seg seg-${name === 'I²C' ? 'i2c' : name.toLowerCase()}`} title={`${name} ${n}`} />)}</div><small>{busGroups.filter(([, n]) => n > 0).map(([name, n]) => `${name} ${n}`).join(' · ')} · {sensors.filter(s => s.ok).length} sensors ok</small></div>
+        </section>
+
+        <section className="duo">
+          <div className="card"><div className="section-head"><div><span className="eyebrow">NETWORK</span><h3>Traffic by interface</h3></div><Wifi/></div>{inventory.network.map(n => <div className="net-row" key={n.name}><div className="net-name"><Dot on={n.operstate === 'up'}/><b>{n.name}</b><span>{n.kind}</span></div><div className="net-bars"><div><i style={{ width: `${Math.max(2, ((n.rx_bytes ?? 0) / maxIO) * 100)}%` }} /><small>RX {bytes(n.rx_bytes)}</small></div><div><i className="tx" style={{ width: `${Math.max(2, ((n.tx_bytes ?? 0) / maxIO) * 100)}%` }} /><small>TX {bytes(n.tx_bytes)}</small></div></div></div>)}</div>
+          <div className="card"><div className="section-head"><div><span className="eyebrow">ACTIVITY</span><h3>Last 15 minutes</h3></div><Activity/></div><Histogram buckets={minutes} />{feed.length ? <div className="mini-feed">{feed.slice(-5).reverse().map((event, index) => <div key={`${String(event.kind)}-${index}`}><Dot on={!String(event.kind).includes('disconnected')}/><b>{String(event.kind)}</b><span>{typeof event.at_unix_ms === 'number' ? age(event.at_unix_ms as number) : ''}</span></div>)}</div> : <p className="muted">No events yet. They appear here as the agent observes changes.</p>}</div>
+        </section>
+        <section className="strip"><div><b>{status.sensor_samples_total.toLocaleString()}</b><span>sensor samples</span></div><div><b>{status.sensor_sample_failures}</b><span>sample failures</span></div><div><b>{status.can_capture_frames_total.toLocaleString()}</b><span>CAN frames</span></div><div><b>{status.inventory_generation}</b><span>inventory generation</span></div><div><b>{status.event_subscribers}</b><span>event subscribers</span></div></section>
       </>}
 
       {page === 'Passport' && <section className="content-grid"><div className="card wide"><span className="eyebrow">DEVICE PASSPORT</span><h2>{String(passport?.deviceId || inventory.device.serial)}</h2><p className="muted">Hardware identity, firmware, TPM policy and qualification for Fleet, Yard and support.</p><pre className="mono">{passport ? JSON.stringify(passport, null, 2) : 'Passport unavailable'}</pre></div></section>}
 
-      {page === 'Timeline' && <section className="diagnostic-layout"><div className="card event-card wide"><div className="section-head"><div><span className="eyebrow">FLIGHT RECORDER</span><h3>Last 15 minutes</h3></div><Activity/></div><div className="event-list">{(timeline.length ? timeline : events).slice().reverse().map((event, index) => <div className="event-row" key={`${String(event.kind)}-${index}`}><Dot on={!String(event.kind).includes('disconnected')}/><div><b>{String(event.kind)}</b><span>{typeof event.at_unix_ms === 'number' ? age(event.at_unix_ms as number) : ''}</span></div></div>)}</div></div></section>}
+      {page === 'Timeline' && <section className="diagnostic-layout"><div className="card event-card wide"><div className="section-head"><div><span className="eyebrow">FLIGHT RECORDER</span><h3>Last 15 minutes</h3></div><Activity/></div><Histogram buckets={minutes} height={84} /><div className="event-list">{(timeline.length ? timeline : events).slice().reverse().map((event, index) => <div className="event-row" key={`${String(event.kind)}-${index}`}><Dot on={!String(event.kind).includes('disconnected')}/><div><b>{String(event.kind)}</b><span>{typeof event.at_unix_ms === 'number' ? age(event.at_unix_ms as number) : ''}</span></div></div>)}</div></div></section>}
 
       {page === 'Interfaces' && <section className="content-grid">
         <BusCard title="GPIO" icon={<Radio size={18}/>} values={inventory.buses.gpio_chips}/>
@@ -221,7 +293,7 @@ function App() {
         <BusCard title="USB" icon={<Usb size={18}/>} values={inventory.usb.map(u => `${u.product || 'USB device'} · ${u.path}`)}/>
         <div className="card wide"><div className="section-head"><div><span className="eyebrow">NETWORK</span><h3>Interfaces</h3></div><Wifi/></div>{inventory.network.map(n => <div className="network-row network-rich" key={n.name}><div><Dot on={n.operstate === 'up'}/><b>{n.name}</b><span>{n.kind}</span><span>{n.addresses?.join(' · ') || 'no address'}</span></div><div><span>RX {bytes(n.rx_bytes)}</span><span>TX {bytes(n.tx_bytes)}</span><b>{n.operstate}</b></div></div>)}</div>
         <div className="card wide"><div className="section-head"><div><span className="eyebrow">CAN HEALTH</span><h3>{capture.enabled ? 'Capture running' : 'Capture off'}</h3></div><StatusPill ok={capture.enabled && !capture.last_error}>{capture.enabled ? 'RX only' : 'off'}</StatusPill></div>{inventory.industrial.can.map(can => <div className="io-line" key={can.name}><span>{can.name}</span><b>{can.can_state || can.operstate} · {bitrate(can.bitrate)}</b></div>)}<div className="can-frame-list">{canFrames.slice(-6).reverse().map(frame => <div className="can-frame-row" key={`${frame.interface}-${frame.sequence}`}><span>{frame.interface}</span><code>{frame.data_hex || '—'}</code><small>{age(frame.captured_at_unix_ms)}</small></div>)}</div></div>
-        <div className="card wide"><div className="section-head"><div><span className="eyebrow">SENSORS</span><h3>{sensors.length} samples</h3></div><Thermometer/></div>{sensors.length ? sensors.map(sample => <div className="io-line" key={sample.sensor_id}><span>{sample.sensor_id}</span><b>{sample.ok ? sample.quality : 'failed'}</b></div>) : <p className="muted">No sensor plugins have reported yet.</p>}</div>
+        <div className="card wide"><div className="section-head"><div><span className="eyebrow">SENSORS</span><h3>{sensors.length} {sensors.length === 1 ? 'sample' : 'samples'}</h3></div><Thermometer/></div>{sensors.length ? sensors.map(sample => <div className="io-line" key={sample.sensor_id}><span>{sample.sensor_id}</span><b>{sample.ok ? sample.quality : 'failed'}</b></div>) : <p className="muted">No sensor plugins have reported yet.</p>}</div>
         <div className="card wide"><div className="section-head"><div><span className="eyebrow">CAMERAS</span><h3>{cameras.length} devices</h3></div><Camera/></div>{cameras.length ? cameras.map(camera => <article key={camera.id}><StatusPill ok={camera.capturing}>{camera.id}</StatusPill>{camera.capturing ? <img className="camera-stream" src={cameraUrls[camera.id] || cameraStreamUrl(camera.id)} alt={camera.id}/> : <a className="link-button" href={cameraSnapshotUrl(camera.id)} target="_blank" rel="noreferrer">Snapshot</a>}</article>) : <p className="muted">No cameras configured.</p>}</div>
       </section>}
 
