@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import React from 'react';
-import { ArrowRight, Eye, EyeOff, KeyRound, Moon, ShieldCheck, Sun, Terminal } from 'lucide-react';
+import { Icon } from './icons';
 import { BoardArt, Mark } from './art';
 import type { Theme } from './theme';
 
@@ -49,30 +49,30 @@ export default function Login({ initialToken, onSubmit, onDemo, theme, onToggleT
 
       <section className="login-panel">
         <button className="icon-btn login-theme" type="button" onClick={onToggleTheme} aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}>
-          {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+          {theme === 'dark' ? <Icon name="sun" size={18} /> : <Icon name="moon" size={18} />}
         </button>
         <form className="login-card" onSubmit={submit} noValidate>
           <Mark size={52} />
           <h2>Connect to this device</h2>
           <p className="login-lede">This agent is protected with a bearer token. Enter it to open the dashboard.</p>
-          <div className="login-host"><ShieldCheck size={15} /><span>{window.location.host || 'this device'}</span><b>auth required</b></div>
+          <div className="login-host"><Icon name="shield" size={16} /><span>{window.location.host || 'this device'}</span><b>auth required</b></div>
 
           <label htmlFor="agent-token">Bearer token</label>
           <div className={`field${error ? ' field-bad' : ''}`}>
-            <KeyRound size={17} className="field-icon" />
+            <Icon name="key" size={18} className="field-icon" />
             <input
               id="agent-token" ref={input} type={show ? 'text' : 'password'} value={token} autoComplete="off" spellCheck={false}
               placeholder="Paste your token" onChange={(e) => { setToken(e.target.value); if (error) setError(''); }}
               aria-invalid={Boolean(error)} aria-describedby={error ? 'agent-token-err' : undefined}
             />
-            <button type="button" className="field-eye" onClick={() => setShow((v) => !v)} aria-label={show ? 'Hide token' : 'Show token'}>{show ? <EyeOff size={17} /> : <Eye size={17} />}</button>
+            <button type="button" className="field-eye" onClick={() => setShow((v) => !v)} aria-label={show ? 'Hide token' : 'Show token'}><Icon name={show ? 'eyeoff' : 'eye'} size={18} /></button>
           </div>
           {error && <p id="agent-token-err" className="login-error" role="alert">{error}</p>}
 
-          <button className="btn-primary" type="submit" disabled={busy}>{busy ? 'Checking…' : <>Connect <ArrowRight size={17} /></>}</button>
+          <button className="btn-primary" type="submit" disabled={busy}>{busy ? 'Checking…' : <>Connect <Icon name="arrow" size={18} /></>}</button>
 
           <details className="login-help">
-            <summary><Terminal size={15} />Where do I find the token?</summary>
+            <summary><Icon name="terminal" size={16} />Where do I find the token?</summary>
             <p><code>deploy-remote.sh</code> prints it once, when it generates the token. The device keeps only a hash of it (<code>/etc/zyvor/device-agent/auth/bearer.sha256</code>), so a lost token cannot be read back.</p>
             <p>To issue a new one, redeploy with:</p>
             <pre>FORCE_BEARER_TOKEN_RESET=1 ./scripts/deploy-remote.sh user@host --auth-mode bearer</pre>

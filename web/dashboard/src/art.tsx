@@ -142,3 +142,195 @@ export function SpotArt({ kind }: { kind: 'lock' | 'chip' | 'doc' }) {
     </svg>
   );
 }
+
+/* ------------------------------------------------------------------ bus signal art */
+
+type Bus = 'gpio' | 'i2c' | 'spi' | 'uart' | 'can' | 'usb';
+
+/** Square wave from a bit string, drawn on a 0..w grid between yHigh and yLow. */
+function square(bits: string, x0: number, w: number, yHigh: number, yLow: number): string {
+  const step = w / bits.length;
+  let d = '';
+  let prev = '';
+  for (let i = 0; i < bits.length; i += 1) {
+    const y = bits[i] === '1' ? yHigh : yLow;
+    const x = x0 + i * step;
+    d += i === 0 ? `M${x} ${y}` : prev !== bits[i] ? `L${x} ${prev === '1' ? yHigh : yLow}L${x} ${y}` : '';
+    prev = bits[i];
+  }
+  return `${d}L${x0 + w} ${bits[bits.length - 1] === '1' ? yHigh : yLow}`;
+}
+
+/** A small signal illustration for each bus: pins for GPIO, waveforms for the serial buses. `count` is how many controllers or devices exist. */
+export function BusArt({ kind, count }: { kind: Bus; count: number }) {
+  const on = count > 0;
+  const lines: Array<{ d: string; cls?: string }> = [];
+  let extra: React.ReactNode = null;
+  if (kind === 'i2c') {
+    lines.push({ d: square('1010011010110010', 36, 158, 14, 26), cls: 'sig-a' }, { d: square('1101001011001101', 36, 158, 36, 48), cls: 'sig-b' });
+    extra = <><text x="2" y="24" className="sig-label">SCL</text><text x="2" y="46" className="sig-label">SDA</text></>;
+  } else if (kind === 'spi') {
+    lines.push({ d: square('10101010101010101', 36, 158, 8, 16), cls: 'sig-a' }, { d: square('11001010011010011', 36, 158, 20, 28), cls: 'sig-b' }, { d: square('10011100101100110', 36, 158, 32, 40), cls: 'sig-b' }, { d: square('11000000000000011', 36, 158, 44, 52), cls: 'sig-c' });
+    extra = <><text x="2" y="14" className="sig-label">CLK</text><text x="2" y="26" className="sig-label">MOSI</text><text x="2" y="38" className="sig-label">MISO</text><text x="2" y="50" className="sig-label">CS</text></>;
+  } else if (kind === 'uart') {
+    lines.push({ d: square('1110101100111011101', 36, 158, 14, 44), cls: 'sig-a' });
+    extra = <><text x="2" y="22" className="sig-label">TX</text><text x="38" y="58" className="sig-label">start</text><text x="92" y="58" className="sig-label">8 data bits</text><text x="168" y="58" className="sig-label">stop</text></>;
+  } else if (kind === 'can') {
+    lines.push({ d: square('1100101110010110', 36, 158, 12, 26), cls: 'sig-a' }, { d: square('1100101110010110'.replace(/./g, (c) => (c === '1' ? '0' : '1')), 36, 158, 36, 50), cls: 'sig-b' });
+    extra = <><text x="2" y="22" className="sig-label">CAN_H</text><text x="2" y="46" className="sig-label">CAN_L</text></>;
+  } else if (kind === 'usb') {
+    lines.push({ d: square('1011010011101011', 36, 158, 14, 26), cls: 'sig-a' }, { d: square('0100101100010100', 36, 158, 36, 48), cls: 'sig-b' });
+    extra = <><text x="2" y="24" className="sig-label">D+</text><text x="2" y="46" className="sig-label">D−</text></>;
+  } else {
+    // GPIO: a 2 x 10 pin header, the first `count` columns lit.
+    const lit = Math.min(10, Math.max(count * 3, count ? 2 : 0));
+    extra = (
+      <g>
+        <rect x="14" y="10" width="172" height="40" rx="8" className="hdr" />
+        {Array.from({ length: 20 }).map((_, i) => {
+          const col = Math.floor(i / 2);
+          return <circle key={i} cx={30 + col * 16.5} cy={i % 2 ? 40 : 20} r="3.6" className={col < lit ? 'pin on' : 'pin'} />;
+        })}
+      </g>
+    );
+  }
+  return (
+    <svg className={`bus-art bus-${kind}${on ? ' on' : ''}`} viewBox="0 0 200 60" preserveAspectRatio="xMidYMid meet" role="img" aria-label={`${kind.toUpperCase()} signal illustration`}>
+      <g className="sig-grid">{[50, 100, 150].map((x) => <path key={x} d={`M${x} 0V60`} />)}</g>
+      {lines.map((l, i) => <path key={i} d={l.d} className={`sig ${l.cls ?? ''}`} fill="none" strokeLinejoin="round" />)}
+      {extra}
+    </svg>
+  );
+}
+
+/* ------------------------------------------------------------------ thermal map */
+
+/** Board outline with a heat blob per thermal zone. Position is illustrative: zones are spread across the board. */
+export function ThermalMap({ zones }: { zones: Array<{ name: string; celsius?: number | null }> }) {
+  const id = React.useId();
+  const spots = [[150, 90], [260, 120], [120, 160], [290, 70], [200, 150], [80, 90]];
+  return (
+    <svg className="thermal" viewBox="0 0 360 220" role="img" aria-label="Thermal map of the board">
+      <defs>
+        <filter id={`${id}b`} x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="16" /></filter>
+        <clipPath id={`${id}c`}><rect x="14" y="14" width="332" height="192" rx="22" /></clipPath>
+      </defs>
+      <rect x="14" y="14" width="332" height="192" rx="22" className="thermal-board" />
+      <g clipPath={`url(#${id}c)`}>
+        <g filter={`url(#${id}b)`}>
+          {zones.map((z, i) => {
+            const t = z.celsius ?? 25;
+            const k = Math.max(0, Math.min(1, (t - 25) / 60));
+            const [cx, cy] = spots[i % spots.length];
+            return <circle key={z.name} cx={cx} cy={cy} r={34 + k * 30} className={k > 0.66 ? 'heat-hot' : k > 0.4 ? 'heat-warm' : 'heat-cool'} opacity={0.5 + k * 0.45} />;
+          })}
+        </g>
+        <g className="thermal-grid">{Array.from({ length: 8 }).map((_, i) => <path key={i} d={`M${14 + i * 48} 14V206`} />)}{Array.from({ length: 5 }).map((_, i) => <path key={i} d={`M14 ${14 + i * 48}H346`} />)}</g>
+      </g>
+      {zones.map((z, i) => {
+        const [cx, cy] = spots[i % spots.length];
+        return <g key={z.name}><circle cx={cx} cy={cy} r="4" className="thermal-dot" /><text x={cx + 9} y={cy + 4} className="thermal-label">{z.celsius == null ? '—' : `${z.celsius.toFixed(0)}°`} {z.name.replace('thermal_zone', 'zone ')}</text></g>;
+      })}
+    </svg>
+  );
+}
+
+/* ------------------------------------------------------------------ connectivity topology */
+
+type Link = { label: string; ok: boolean };
+
+/** Device in the middle; the physical links on the left, the platforms it reports to on the right. */
+export function Topology({ left, right }: { left: Link[]; right: Link[] }) {
+  const h = 230, cx = 210, cy = h / 2;
+  const place = (n: number, i: number) => (n === 1 ? cy : 36 + (i * (h - 72)) / (n - 1));
+  return (
+    <svg className="topo" viewBox={`0 0 420 ${h}`} role="img" aria-label="Connectivity map">
+      <g className="topo-links">
+        {left.map((l, i) => <path key={`l${l.label}`} d={`M92 ${place(left.length, i)}C150 ${place(left.length, i)} 150 ${cy} ${cx - 34} ${cy}`} className={l.ok ? 'on' : ''} />)}
+        {right.map((l, i) => <path key={`r${l.label}`} d={`M${cx + 34} ${cy}C270 ${cy} 270 ${place(right.length, i)} 328 ${place(right.length, i)}`} className={l.ok ? 'on' : ''} />)}
+      </g>
+      <g className="topo-pulses">
+        {left.map((l, i) => l.ok && <path key={`lp${l.label}`} d={`M92 ${place(left.length, i)}C150 ${place(left.length, i)} 150 ${cy} ${cx - 34} ${cy}`} style={{ animationDelay: `${-i * 0.7}s` }} />)}
+        {right.map((l, i) => l.ok && <path key={`rp${l.label}`} d={`M${cx + 34} ${cy}C270 ${cy} 270 ${place(right.length, i)} 328 ${place(right.length, i)}`} style={{ animationDelay: `${-1.4 - i * 0.7}s` }} />)}
+      </g>
+      <rect x={cx - 34} y={cy - 34} width="68" height="68" rx="18" className="topo-core" />
+      <text x={cx} y={cy + 5} textAnchor="middle" className="topo-core-text">AGENT</text>
+      {left.map((l, i) => <g key={`ln${l.label}`}><rect x="6" y={place(left.length, i) - 15} width="86" height="30" rx="15" className={`topo-node${l.ok ? ' on' : ''}`} /><text x="49" y={place(left.length, i) + 4} textAnchor="middle" className="topo-text">{l.label}</text></g>)}
+      {right.map((l, i) => <g key={`rn${l.label}`}><rect x="328" y={place(right.length, i) - 15} width="86" height="30" rx="15" className={`topo-node${l.ok ? ' on' : ''}`} /><text x="371" y={place(right.length, i) + 4} textAnchor="middle" className="topo-text">{l.label}</text></g>)}
+    </svg>
+  );
+}
+
+/* ------------------------------------------------------------------ passport card */
+
+function hash(text: string): number[] {
+  let h = 2166136261;
+  const out: number[] = [];
+  for (let i = 0; i < 169; i += 1) {
+    h ^= text.charCodeAt(i % Math.max(1, text.length)) + i * 31;
+    h = Math.imul(h, 16777619);
+    out.push((h >>> 16) & 1);
+  }
+  return out;
+}
+
+/** A device passport rendered as a credential card. The pattern is a decorative fingerprint of the id, not a scannable code. */
+export function PassportCard({ id, model, serial, signed, firmware }: { id: string; model: string; serial: string; signed: boolean; firmware?: string }) {
+  const grid = hash(id);
+  return (
+    <div className="pcard" role="img" aria-label={`Device passport for ${id}, ${signed ? 'signed' : 'unsigned'}`}>
+      <div className="pcard-sheen" />
+      <div className="pcard-top"><Mark size={30} /><span>DEVICE PASSPORT</span></div>
+      <div className="pcard-mid">
+        <svg className="pcard-qr" viewBox="0 0 13 13" shapeRendering="crispEdges" aria-hidden="true">
+          {grid.map((b, i) => b ? <rect key={i} x={i % 13} y={Math.floor(i / 13)} width="1" height="1" rx=".15" /> : null)}
+        </svg>
+        <div><b>{model}</b><span>{serial}</span><small>{firmware ? `firmware ${firmware}` : 'firmware unknown'}</small></div>
+      </div>
+      <div className="pcard-foot"><code>{id}</code><span className={`seal${signed ? ' signed' : ''}`}>{signed ? 'SIGNED' : 'UNSIGNED'}</span></div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ flight recorder scope */
+
+/** Oscilloscope-style trace of events per minute. */
+export function Scope({ buckets }: { buckets: number[] }) {
+  const id = React.useId();
+  const w = 600, h = 150, max = Math.max(2, ...buckets);
+  const pts = buckets.map((n, i) => [(i / Math.max(1, buckets.length - 1)) * w, h - 14 - (n / max) * (h - 36)] as const);
+  const line = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('');
+  return (
+    <svg className="scope" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" role="img" aria-label="Events per minute over the last 15 minutes">
+      <defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--accent)" stopOpacity=".4" /><stop offset="1" stopColor="var(--accent)" stopOpacity="0" /></linearGradient></defs>
+      <g className="scope-grid">{Array.from({ length: 11 }).map((_, i) => <path key={`v${i}`} d={`M${(i * w) / 10} 0V${h}`} />)}{Array.from({ length: 5 }).map((_, i) => <path key={`h${i}`} d={`M0 ${(i * h) / 4}H${w}`} />)}</g>
+      <path d={`${line}L${w} ${h}L0 ${h}Z`} fill={`url(#${id})`} />
+      <path d={line} className="scope-line" fill="none" strokeLinejoin="round" strokeLinecap="round" />
+      {pts.map(([x, y], i) => buckets[i] > 0 && <circle key={i} cx={x} cy={y} r="3.2" className="scope-dot" />)}
+    </svg>
+  );
+}
+
+/* ------------------------------------------------------------------ support bundle */
+
+/** A support bundle: stacked pages with redacted lines and a shield. */
+export function SupportArt() {
+  return (
+    <svg className="support-art" viewBox="0 0 280 200" role="img" aria-label="Redacted support bundle">
+      <g className="sup-page sup-3"><rect x="70" y="26" width="140" height="150" rx="16" /></g>
+      <g className="sup-page sup-2"><rect x="56" y="18" width="140" height="150" rx="16" /></g>
+      <g className="sup-page sup-1">
+        <rect x="42" y="10" width="140" height="150" rx="16" />
+        <rect x="60" y="34" width="60" height="9" rx="4.5" className="sup-line" />
+        <rect x="60" y="56" width="104" height="9" rx="4.5" className="sup-redact" />
+        <rect x="60" y="76" width="82" height="9" rx="4.5" className="sup-line" />
+        <rect x="60" y="96" width="96" height="9" rx="4.5" className="sup-redact" />
+        <rect x="60" y="116" width="70" height="9" rx="4.5" className="sup-line" />
+      </g>
+      <g className="sup-badge" transform="translate(190 120)">
+        <path d="M0-26l24 9v18c0 14-10 26-24 31-14-5-24-17-24-31v-18z" />
+        <path d="M-9 4l7 7 13-15" fill="none" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+      </g>
+    </svg>
+  );
+}
