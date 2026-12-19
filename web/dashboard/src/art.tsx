@@ -165,7 +165,7 @@ function square(bits: string, x0: number, w: number, yHigh: number, yLow: number
 export function BusArt({ kind, count }: { kind: Bus; count: number }) {
   const on = count > 0;
   const lines: Array<{ d: string; cls?: string }> = [];
-  let extra: React.ReactNode = null;
+  let extra: React.ReactNode;
   if (kind === 'i2c') {
     lines.push({ d: square('1010011010110010', 36, 158, 14, 26), cls: 'sig-a' }, { d: square('1101001011001101', 36, 158, 36, 48), cls: 'sig-b' });
     extra = <><text x="2" y="24" className="sig-label">SCL</text><text x="2" y="46" className="sig-label">SDA</text></>;
