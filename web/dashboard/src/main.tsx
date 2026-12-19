@@ -16,7 +16,7 @@ import type {
   IntegrationStatus, Inventory, SensorSample
 } from './types';
 import Login from './Login';
-import { BoardArt, BusArt, Gauge, Histogram, Mark, PassportCard, Ring, Scope, Spark, SupportArt, ThermalMap, Topology } from './art';
+import { BoardArt, CloudArt, BusArt, Gauge, Histogram, Mark, PassportCard, Ring, Scope, Spark, SupportArt, ThermalMap, Topology } from './art';
 import { useTheme } from './theme';
 import './styles.css';
 
@@ -77,10 +77,10 @@ function perMinute(items: Array<{ at_unix_ms?: unknown }>, n = 15): number[] {
 }
 
 
-type Page = 'Overview' | 'Passport' | 'Timeline' | 'Interfaces' | 'Diagnostics' | 'Support';
+type Page = 'Overview' | 'Passport' | 'Timeline' | 'Interfaces' | 'Diagnostics' | 'Cloud' | 'Support';
 const pages: Array<[Page, React.ReactNode]> = [
   ['Overview', <Icon name="overview" size={24} />], ['Passport', <Icon name="passport" size={24} />], ['Timeline', <Icon name="timeline" size={24} />],
-  ['Interfaces', <Icon name="interfaces" size={24} />], ['Diagnostics', <Icon name="diagnostics" size={24} />], ['Support', <Icon name="support" size={24} />]
+  ['Interfaces', <Icon name="interfaces" size={24} />], ['Diagnostics', <Icon name="diagnostics" size={24} />], ['Cloud', <Icon name="cloud" size={24} />], ['Support', <Icon name="support" size={24} />]
 ];
 
 function Dot({ on }: { on: boolean }) { return <span className={`dot ${on ? 'dot-on' : 'dot-off'}`} />; }
@@ -311,6 +311,17 @@ function App() {
 
       {page === 'Diagnostics' && <><section className="duo diag-top"><div className="card"><div className="section-head"><div><span className="eyebrow">THERMAL</span><h3>{temp == null ? 'No thermal zone' : `${temp.toFixed(1)}°C hottest`}</h3></div><Icon name="thermo" /></div><ThermalMap zones={inventory.thermal} /></div><div className="card checks-card"><div className="section-head"><div><span className="eyebrow">DOCTOR</span><h3>{checksOk} of {checksTotal} checks passing</h3></div><Icon name="shield" /></div><div className="checks-body"><Ring value={checksTotal ? checksOk / checksTotal : 0} label={`${checksOk}/${checksTotal}`} tone={doctor.ok ? 'ok' : 'warn'} size={128} /><ul>{doctor.checks.map(c => <li key={c.name} className={c.ok ? 'ok' : 'bad'}><Icon name={c.ok ? 'check' : 'alert'} size={16} />{c.name}</li>)}</ul></div></div></section><section className="diagnostic-layout"><div className="terminal card"><div className="terminal-head"><div className="lights"><i/><i/><i/></div><span>zyvor-device-agent doctor</span></div><pre>{doctor.checks.map(check => `${check.ok ? '✓' : '✕'} ${check.name.padEnd(22)} ${check.detail}`).join('\n') || 'No diagnostic checks returned.'}</pre></div><div className="card event-card"><div className="section-head"><div><span className="eyebrow">FINDINGS</span><h3>{findings.length || 'None'}</h3></div><Icon name="activity" /></div>{findings.length ? findings.map((finding, index) => <div className="event-row" key={index}><div><b>{String(finding.observation)}</b><span>{String(finding.confidence)}</span><p className="muted">{Array.isArray(finding.likelyCauses) ? (finding.likelyCauses as string[]).join(', ') : ''}</p></div></div>) : <p className="muted">No rules matched. Edge AI inference remains not-configured.</p>}</div></section></>}
 
+      {page === 'Cloud' && <section className="content-grid">
+        <div className="card wide cloud-intro"><span className="eyebrow">CLOUD</span><h2>{integrations.nodra_connected && integrations.fleet_projection_ready ? 'Connected to the cloud' : 'Cloud links need attention'}</h2><p className="muted">Where this device reports to. The agent works on its own; these links are optional.</p></div>
+        {([
+          ['Nodra', 'MQTT telemetry and events', integrations.nodra_enabled, integrations.nodra_connected, 'nodra_connected', 'Enable Nodra in the agent config to publish telemetry.', 'Enabled but not connected. Check the broker address, credentials and network.'],
+          ['Fleet', 'Signed inventory for fleet management', integrations.fleet_enabled, integrations.fleet_projection_ready, 'fleet_projection_ready', 'Enable the Fleet projection in the agent config.', 'Enabled but the projection is not ready. Check the passport and enrollment.']
+        ] as Array<[string, string, boolean, boolean, string, string, string]>).map(([name, what, enabled, ready, key, offHelp, waitHelp]) => {
+          const state = !enabled ? 'off' : ready ? 'connected' : 'connecting';
+          return <div className="card cloud-card" key={name}><div className="card-title"><IconTile name={state === 'off' ? 'cloudoff' : 'cloud'} tone={state === 'connected' ? 'green' : state === 'off' ? 'orange' : 'blue'} /><span>{name}</span><b className={`cstate cs-${state}`}>{state === 'off' ? 'Off' : state === 'connected' ? 'Connected' : 'Connecting'}</b></div><CloudArt state={state} label={name} /><p>{what}</p><p className="muted small">{state === 'off' ? offHelp : state === 'connecting' ? waitHelp : 'Reporting normally.'}</p><code className="muted small">{key}: {String(ready)}</code></div>;
+        })}
+        <div className="card wide cloud-note"><IconTile name="upload" tone="purple" /><div><b>Not reported yet</b><p className="muted">The agent does not yet expose the last upload time, the queue of unsent data or the last error, so they are not shown here rather than guessed.</p></div></div>
+      </section>}
       {page === 'Support' && <section className="content-grid"><div className="card wide"><div className="support-art-wrap"><SupportArt /></div><span className="eyebrow">SUPPORT BUNDLE</span><h2>Redacted evidence for remote diagnosis</h2><p className="muted">Preview the manifest before export. Secrets, IPs, MACs and hostnames are redacted by default.</p><button type="button" onClick={() => previewSupportBundle().then((manifest) => setBundlePreview(JSON.stringify(manifest, null, 2))).catch((error) => setBundlePreview(String(error)))}>Preview manifest</button><pre className="mono">{bundlePreview || 'Click preview to inspect the signed manifest.'}</pre></div>
         <div className="card"><span className="eyebrow">AUTHENTICATION</span><h3>Bearer token</h3><form className="auth-banner-form" onSubmit={(event) => { event.preventDefault(); saveToken(tokenInput); }}><input type="password" placeholder="Bearer token" value={tokenInput} onChange={(event) => setTokenInput(event.target.value)} aria-label="Bearer token" /><button type="submit">Save</button></form>{getToken() && <button className="link-button" onClick={() => saveToken('')}>Clear stored token</button>}</div></section>}
     </main>
