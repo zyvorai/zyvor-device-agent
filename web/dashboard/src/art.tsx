@@ -334,3 +334,23 @@ export function SupportArt() {
     </svg>
   );
 }
+
+/* ------------------------------------------------------------------ cloud */
+
+/** The device on the left, a cloud on the right, with a link between them that reflects the state. */
+export function CloudArt({ state, label }: { state: 'off' | 'connecting' | 'connected'; label: string }) {
+  return (
+    <svg className={`cloud-art cloud-${state}`} viewBox="0 0 320 130" role="img" aria-label={`${label}: ${state}`}>
+      <rect x="14" y="40" width="64" height="50" rx="14" className="ca-dev" />
+      <path d="M32 58h28M32 66h28M32 74h18" className="ca-dev-line" />
+      <path d="M78 65H236" className="ca-link" />
+      {state !== 'off' && <path d="M78 65H236" className="ca-pulse" />}
+      <g className="ca-cloud">
+        <path d="M238 98a22 22 0 0 1-3-43.8A30 30 0 0 1 293 62a22 22 0 0 1-3 36z" />
+        {state === 'connected' && <path d="M250 78l8 8 16-17" className="ca-check" />}
+        {state === 'connecting' && <g className="ca-dots"><circle cx="252" cy="78" r="3.5" /><circle cx="265" cy="78" r="3.5" /><circle cx="278" cy="78" r="3.5" /></g>}
+        {state === 'off' && <path d="M250 70l26 16M276 70l-26 16" className="ca-x" />}
+      </g>
+    </svg>
+  );
+}

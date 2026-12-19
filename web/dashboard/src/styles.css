@@ -292,3 +292,21 @@ main { max-width: 1240px; margin: 0 auto; padding: 92px clamp(16px, 3vw, 40px) 1
 .sup-badge path:first-child { fill: var(--accent); filter: drop-shadow(0 6px 10px color-mix(in srgb, var(--accent) 45%, transparent)); } .sup-badge path:last-child { stroke: #fff; }
 
 @media (max-width: 900px) { .passport-hero { grid-template-columns: 1fr; } .facts { grid-template-columns: 1fr; } .pcard { transform: none; } }
+
+/* ---------- cloud ---------- */
+.cloud-intro h2 { margin: 6px 0 4px; }
+.cloud-card p { margin: 6px 0 0; } .cloud-card .small { font-size: 13px; }
+.cloud-art { display: block; width: 100%; max-width: 360px; height: auto; margin: 12px auto 4px; }
+.ca-dev { fill: var(--field); stroke: var(--line); stroke-width: 1.5; } .ca-dev-line { stroke: var(--faint); stroke-width: 2.5; stroke-linecap: round; }
+.ca-link { stroke: var(--line); stroke-width: 2; stroke-dasharray: 4 5; }
+.ca-pulse { stroke: var(--accent); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 12 160; animation: flow 2.6s linear infinite; filter: drop-shadow(0 0 4px var(--accent)); }
+.cloud-connecting .ca-pulse { stroke: var(--seg-i2c); animation-duration: 1.4s; filter: none; }
+.ca-cloud path:first-child { fill: var(--field); stroke: var(--faint); stroke-width: 2; }
+.cloud-connected .ca-cloud path:first-child { fill: var(--good-soft); stroke: var(--good); } .cloud-connecting .ca-cloud path:first-child { stroke: var(--seg-i2c); }
+.ca-check { fill: none; stroke: var(--good); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; } .ca-x { stroke: var(--faint); stroke-width: 3; stroke-linecap: round; }
+.ca-dots circle { fill: var(--seg-i2c); animation: blink 1.2s ease-in-out infinite; } .ca-dots circle:nth-child(2) { animation-delay: .2s; } .ca-dots circle:nth-child(3) { animation-delay: .4s; } @keyframes blink { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+.cstate { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: var(--hover); } .cs-connected { color: var(--good); background: var(--good-soft); } .cs-connecting { color: var(--seg-i2c); }
+.cloud-note { display: flex; align-items: flex-start; gap: 14px; } .cloud-note p { margin: 4px 0 0; }
+@media (prefers-reduced-motion: reduce) { .ca-pulse, .ca-dots circle { animation: none; } }
+.card-title .itile .ic, .facts .itile .ic { color: inherit; }
+.cloud-card .card-title { display: flex; align-items: center; gap: 12px; } .cloud-card .card-title .cstate { margin-left: auto; }
