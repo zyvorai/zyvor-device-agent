@@ -91,6 +91,13 @@ enum Command {
     },
     /// Detect hardware, check enrollment, and print the local device URL.
     Commission,
+    /// Read-only MCP server on stdio for AI agents. Calls the running agent's
+    /// local API; set ZYVOR_DEVICE_AGENT_TOKEN to the bearer token.
+    Mcp {
+        /// Agent base URL. Defaults to the configured listen address on loopback.
+        #[arg(long, env = "ZYVOR_DEVICE_AGENT_URL")]
+        url: Option<String>,
+    },
     /// Privileged bus helper. Started by `serve` when privsep is enabled.
     BusHelper,
 }
@@ -192,6 +199,26 @@ async fn main() -> anyhow::Result<()> {
         } => support_bundle_command(&cfg, &since, redact, output, preview).await,
         Command::Profile { action } => profile_command(&cfg, action).await,
         Command::Commission => commission_command(&cfg).await,
+        Command::Mcp { url } => {
+            let scheme = if cfg.server.tls.enabled {
+                "https"
+            } else {
+                "http"
+            };
+            let base = url.unwrap_or_else(|| {
+                format!(
+                    "{scheme}://{}",
+                    cfg.server.listen.replace("0.0.0.0", "127.0.0.1")
+                )
+            });
+            let token = std::env::var("ZYVOR_DEVICE_AGENT_TOKEN")
+                .ok()
+                .filter(|t| !t.is_empty());
+            zyvor_device_agent::mcp::serve_stdio(zyvor_device_agent::mcp::HttpFetcher::new(
+                base, token,
+            )?)
+            .await
+        }
         Command::BusHelper => privsep::serve_helper(&cfg),
         Command::Serve => serve(cfg, cli.config).await,
     }

@@ -17,6 +17,7 @@ pub mod hardware;
 pub mod identity;
 pub mod inference_provider;
 pub mod integrations;
+pub mod mcp;
 pub mod model;
 pub mod passport;
 pub mod plugins;
