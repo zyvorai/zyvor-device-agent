@@ -62,13 +62,7 @@ It does **not** decode Modbus registers, CAN/J1939 PGNs or OPC-UA nodes. Nodra o
 
 ## Maturity
 
-From the [FAQ](docs/FAQ.md):
-
-> **Is this production-ready?** Status is **v0.1.6 production-hardening** — not
-> GA, and **not** Minewing-silicon-qualified. The Linux agent (packages,
-> auth/TLS, emulator/`hil-ci-emulator`, lab-surrogate) is shippable for
-> hardened installs; physical Minewing HIL remains unsigned
-> (`minewing_claimable=false` on surrogate evidence).
+Not GA, and **not** Minewing-silicon-qualified. The Linux agent (packages, auth/TLS, emulator and lab-surrogate runs) is shippable for hardened installs; physical Minewing HIL remains unsigned (`minewing_claimable=false` on surrogate evidence). [FAQ](docs/FAQ.md)
 
 | Surface | Status |
 |---|---|
