@@ -49,8 +49,8 @@ sensor address before enabling the installed manifest.
 ## Manufacturing / field test
 
 1. Boot a clean ARM64 Linux image.
-2. Install Device Agent with `scripts/install.sh`, or the `.deb`/`.rpm` package from a
-   GitHub Release (see README's "Packaging" section).
+2. Install Device Agent with `scripts/install.sh`, or a `.deb`/`.rpm` package you build
+   with `scripts/package-deb-rpm.sh` (see [INSTALL.md](INSTALL.md#packaging)).
 3. `zyvor-device-agent inventory` must identify CPU, RAM, OS, IP/network and physical buses.
 4. `zyvor-device-agent doctor` must pass the selected board profile.
 5. Start the service and open `http://DEVICE:9188` on the management network.

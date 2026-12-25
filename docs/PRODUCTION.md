@@ -12,7 +12,7 @@ and [guides/03-securing-your-agent.md](guides/03-securing-your-agent.md).
 | Claim | Status |
 |---|---|
 | Software matrix + emulator HIL CI | green (`hil-ci-emulator`, packages amd64/arm64) — **v0.2.0** |
-| Hardened Linux agent packages | shippable (`v0.2.0`) with auth/TLS guidance below |
+| Hardened Linux agent packages | build from source (`v0.2.0` has no release files); auth/TLS guidance below |
 | Lab-surrogate HIL | recorded — [`hil/20260914T162450Z`](https://github.com/zyvorai/device-agent/blob/main/evidence/qualification/hil/20260914T162450Z/SUMMARY.md) (`minewing_claimable=false`) |
 | Minewing GW1 r1 physical HIL | **unsigned** — lab host is x86 surrogate |
 | Hardware checklist | **not signed** — do not claim Minewing GA |
@@ -29,7 +29,9 @@ until [HIL.md](HIL.md) is signed on real hardware (`DA_HIL_ENV=physical`,
 3. `auth.mode` is `bearer` or `mtls` when binding beyond loopback (or use UDS only).
 4. Prefer `server.tls.enabled = true` (or terminate TLS at a frontier).
 5. Nodra: enable `[nodra.tls]` unless MQTT is strictly on a trusted LAN/loopback.
-6. Arm64 install via release **`.deb`/`.rpm`**, **tarball**, or GHCR image.
+6. Arm64 install: build the **`.deb`/`.rpm`** (`scripts/package-deb-rpm.sh`) or the
+   container image yourself. The v0.2.0 release has no files attached, and the GHCR
+   image cannot be pulled anonymously.
 
 ## Day-2 monitoring
 

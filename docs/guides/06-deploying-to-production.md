@@ -44,10 +44,17 @@ past "service is active" to report failure — that's the daemon correctly
 refusing plain HTTP, not a broken deploy. Verify by hand instead:
 `curl -sSk https://host:9188/api/v1/health`.
 
-## Option B: signed `.deb`/`.rpm` packages
+## Option B: `.deb`/`.rpm` packages
 
-Attached to every GitHub Release alongside the tarballs (amd64 only for
-now — arm64 packages are tracked in `docs/BACKLOG.md`):
+The v0.2.0 GitHub Release has no files attached, so build the package
+yourself from a checkout (amd64 or arm64, whichever the build host is):
+
+```bash
+(cd web/dashboard && npm install && npm run build)
+./scripts/package-deb-rpm.sh   # writes the packages to dist/
+```
+
+Then install it on the target:
 
 ```bash
 sudo dpkg -i zyvor-device-agent_*.deb   # or: sudo rpm -i zyvor-device-agent-*.rpm
