@@ -41,6 +41,9 @@ markdown_extensions:
   - toc: {permalink: true}
 nav:
   - Home: index.md
+  - Overview: OVERVIEW.md
+  - API and configuration: OPERATIONS.md
+  - Build and package: INSTALL.md
   - Evaluating:
       - FAQ: FAQ.md
       - Troubleshooting: TROUBLESHOOTING.md
