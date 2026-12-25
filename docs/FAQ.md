@@ -37,7 +37,7 @@ commercial support arrangements.
 
 ## Production readiness
 
-**Is this production-ready?** Status is **v0.1.6 production-hardening** — not
+**Is this production-ready?** Status is **production hardening**: not
 GA, and **not** Minewing-silicon-qualified. The Linux agent (packages,
 auth/TLS, emulator/`hil-ci-emulator`, lab-surrogate) is shippable for
 hardened installs; physical Minewing HIL remains unsigned
