@@ -84,7 +84,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: sudo apt-get update && sudo apt-get install -y iproute2 can-utils curl "linux-modules-extra-$(uname -r)"
+      - run: sudo apt-get update && sudo apt-get install -y iproute2 can-utils curl
       - name: vcan capture smoke
         env:
           DA_EMULATOR_STRICT: "1"
@@ -128,7 +128,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: sudo apt-get update && sudo apt-get install -y iproute2 can-utils curl "linux-modules-extra-$(uname -r)"
+      - run: sudo apt-get update && sudo apt-get install -y iproute2 can-utils curl
       - name: CI emulator HIL
         env:
           DA_EMULATOR_STRICT: "1"

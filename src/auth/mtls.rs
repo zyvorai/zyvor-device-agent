@@ -33,7 +33,10 @@ pub async fn load_server_config(cfg: &Config) -> anyhow::Result<RustlsConfig> {
         .with_context(|| format!("loading device identity from {}", mtls.key_file))?;
     tracing::info!(backend = identity.backend_name(), "mTLS identity loaded");
 
-    let builder = RustlsServerConfig::builder();
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let builder = RustlsServerConfig::builder_with_provider(provider.clone())
+        .with_safe_default_protocol_versions()
+        .context("selecting TLS protocol versions")?;
     let with_client_verifier = if mtls.require_client_cert {
         if mtls.client_ca_file.is_empty() {
             bail!("auth.mtls.require_client_cert = true but client_ca_file is empty");
@@ -44,9 +47,10 @@ pub async fn load_server_config(cfg: &Config) -> anyhow::Result<RustlsConfig> {
                 .add(cert)
                 .context("adding client_ca_file entry to trust store")?;
         }
-        let client_verifier = WebPkiClientVerifier::builder(Arc::new(roots))
-            .build()
-            .context("building client certificate verifier")?;
+        let client_verifier =
+            WebPkiClientVerifier::builder_with_provider(Arc::new(roots), provider)
+                .build()
+                .context("building client certificate verifier")?;
         builder.with_client_cert_verifier(client_verifier)
     } else {
         // TLS without the "m": still this device's own cert on the wire,
