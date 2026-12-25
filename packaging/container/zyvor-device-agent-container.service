@@ -1,6 +1,6 @@
-# Runs Zyvor Device Agent from the published container image instead of the
-# bare binary — see packaging/systemd/zyvor-device-agent.service for the
-# direct-binary equivalent, and docs/guides/07-container-deployment.md for
+# Runs Zyvor Device Agent from a locally built container image
+# (`sudo podman build -t zyvor-device-agent .`) instead of the bare binary —
+# see packaging/systemd/zyvor-device-agent.service for the direct-binary equivalent, and docs/guides/07-container-deployment.md for
 # the full setup walkthrough (device/bus flags, config/state volumes).
 #
 # This template ships with no --device/--network flags: which buses a given
@@ -23,7 +23,7 @@ ExecStart=/usr/bin/podman run --rm --replace --sdnotify=conmon \
   -v /etc/zyvor/device-agent.toml:/etc/zyvor/device-agent.toml:ro,Z \
   -v zyvor-device-agent-state:/etc/zyvor/device-agent:Z \
   -v zyvor-device-agent-var:/var/lib/zyvor-device-agent:Z \
-  ghcr.io/zyvorai/device-agent:latest
+  localhost/zyvor-device-agent:latest
 ExecReload=/usr/bin/podman kill --signal HUP zyvor-device-agent
 ExecStop=/usr/bin/podman stop -t 15 zyvor-device-agent
 # Do not also pass --restart to `podman run` above: systemd's own

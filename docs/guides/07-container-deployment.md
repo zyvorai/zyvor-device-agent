@@ -8,8 +8,9 @@ The bare-metal path in
 [6. Deploying to production](06-deploying-to-production.md) builds on the
 target device (or over SSH against it) with a full Rust/Node toolchain —
 fine for a beefy gateway, heavy for a small ARM64 edge board. This guide
-covers the alternative: pull a prebuilt, multi-arch (`linux/amd64` +
-`linux/arm64`) image and run it, with no on-device build step at all.
+covers the alternative: build a container image from the repository's
+`Dockerfile` and run it. The release workflow's `ghcr.io`
+image cannot be pulled anonymously, so there is no public prebuilt image.
 
 Examples below use [Podman](https://podman.io/) — no persistent daemon to
 run in the background, and it integrates directly with systemd (shown in
@@ -20,9 +21,11 @@ installed.
 
 ## 1. Quick run
 
+From a checkout of the repository:
+
 ```bash
-podman pull ghcr.io/zyvorai/device-agent:latest
-podman run --rm -p 9188:9188 ghcr.io/zyvorai/device-agent:latest
+podman build -t zyvor-device-agent .
+podman run --rm -p 9188:9188 localhost/zyvor-device-agent:latest
 ```
 
 No config mount needed for this first run — the image bakes
@@ -42,6 +45,12 @@ curl -sS http://127.0.0.1:9188/api/v1/ready
 
 Without any `--device`/`--network` flags, hardware discovery will mostly
 come back empty — that's expected, and step 2 covers wiring in real buses.
+
+To avoid building on a small board, build on another machine of the same
+architecture and copy the image across with
+`podman save localhost/zyvor-device-agent | ssh user@host podman load`.
+The systemd unit in step 5 runs as root, so load or build the image with
+`sudo podman` for it.
 
 ## 2. Giving it access to real buses
 
@@ -75,7 +84,7 @@ Example with I2C + GPIO:
 ```bash
 podman run --rm -p 9188:9188 --user root \
   --device=/dev/i2c-1 --device=/dev/gpiochip0 \
-  ghcr.io/zyvorai/device-agent:latest
+  localhost/zyvor-device-agent:latest
 ```
 
 ## 3. Custom config
@@ -87,7 +96,7 @@ built-in defaults — same file format as
 ```bash
 podman run --rm -p 9188:9188 --user root \
   -v /path/to/device-agent.toml:/etc/zyvor/device-agent.toml:ro,Z \
-  ghcr.io/zyvorai/device-agent:latest
+  localhost/zyvor-device-agent:latest
 ```
 
 (the trailing `,Z` relabels the file for SELinux-enforcing hosts — such as
@@ -113,7 +122,7 @@ podman run --rm -p 9188:9188 --user root \
   -v /path/to/device-agent.toml:/etc/zyvor/device-agent.toml:ro,Z \
   -v zyvor-device-agent-state:/etc/zyvor/device-agent:Z \
   -v zyvor-device-agent-var:/var/lib/zyvor-device-agent:Z \
-  ghcr.io/zyvorai/device-agent:latest
+  localhost/zyvor-device-agent:latest
 ```
 
 Setting up bearer or mTLS auth itself doesn't change —
@@ -149,10 +158,11 @@ The shipped unit deliberately does **not** pass `--restart` to `podman run`
 — systemd's own `Restart=always` already supervises the container, and the
 two fight each other if both try to restart it.
 
-Updating to a new image, with no rebuild and no SSH source sync:
+Updating to a new version means rebuilding the image:
 
 ```bash
-podman pull ghcr.io/zyvorai/device-agent:latest
+git pull
+sudo podman build -t zyvor-device-agent .
 sudo systemctl restart zyvor-device-agent-container
 ```
 
@@ -163,10 +173,8 @@ just the reviewable, dependency-free default.
 
 ## 6. Container vs. bare-metal systemd — which one?
 
-- **Container** wins when: you want the same image on amd64 and arm64
-  today (the `.deb`/`.rpm` packages are amd64-only for now — see
-  [`BACKLOG.md`](../BACKLOG.md)), or you'd rather not install a Rust/Node
-  toolchain on the device at all.
+- **Container** wins when: you'd rather not install a Rust/Node toolchain on
+  the device (build the image elsewhere and load it, as in step 1).
 - **Bare-metal systemd** wins when: a board needs many buses at once (no
   `--device` flag bookkeeping to maintain), or you need the optional
   `hotplug` feature's raw netlink socket in the host's own network
