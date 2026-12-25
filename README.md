@@ -1,9 +1,6 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/social/device-agent-banner-dark.png">
-  <img src="docs/social/device-agent-banner-light.png" width="840" alt="Zyvor Device Agent: Discover the box. Report what is real.">
-</picture>
+<img src="docs/assets/hero.svg" width="100%" alt="Zyvor Device Agent: Discover the box. Report what is real.">
 
 [![CI](https://github.com/zyvorai/zyvor-device-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/zyvorai/zyvor-device-agent/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/zyvorai/zyvor-device-agent?label=release&color=0071e3)](https://github.com/zyvorai/zyvor-device-agent/releases)
