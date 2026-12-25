@@ -10,8 +10,8 @@ decided to adopt it. If you're already building with it, the
 
 ## Licensing & cost
 
-**Do I need a license?** Production use needs a paid Order. The daemon, dashboard, and everything in this
-repository are under the Zyvor Production Licence v2.0. A 30-day trial is available on request from sales@zyvor.dev (a paid evaluation Order at no charge); production and any other use needs a paid Order (https://zyvor.dev/pricing).
+**Do I need a license?** Production use beyond 3 nodes (see the [Free Use Addendum](https://github.com/zyvorai/zyvor-device-agent/blob/main/FREE-USE-ADDENDUM.md)) needs a paid Order. The daemon, dashboard, and everything in this
+repository are under the Zyvor Production Licence v2.0. Under the [Free Use Addendum](https://github.com/zyvorai/zyvor-device-agent/blob/main/FREE-USE-ADDENDUM.md), evaluation is free for 60 days on any number of nodes (no production use), and use on up to 3 nodes for your own internal operations, production included, is free; beyond that a paid Order is needed.
 Notices must be preserved
 (see [`NOTICE`](https://github.com/zyvorai/device-agent/blob/main/NOTICE)). See the README's [License](https://github.com/zyvorai/device-agent#license)
 section.
