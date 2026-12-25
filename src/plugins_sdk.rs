@@ -66,15 +66,20 @@ pub fn run_wasi_plugin(bytes: &[u8]) -> anyhow::Result<i32> {
 #[cfg(feature = "wasm")]
 fn wasm_exec(bytes: &[u8]) -> anyhow::Result<i32> {
     let engine = wasmtime::Engine::default();
-    let module = wasmtime::Module::new(&engine, bytes).context("compiling wasm plugin")?;
+    let module = wasmtime::Module::new(&engine, bytes)
+        .map_err(anyhow::Error::from)
+        .context("compiling wasm plugin")?;
     let mut store = wasmtime::Store::new(&engine, ());
     let instance = wasmtime::Instance::new(&mut store, &module, &[])
+        .map_err(anyhow::Error::from)
         .context("instantiating wasm plugin (no host imports)")?;
     let function = instance
         .get_typed_func::<(), i32>(&mut store, "zyvor_plugin_ok")
+        .map_err(anyhow::Error::from)
         .context("wasm plugin must export zyvor_plugin_ok() -> i32")?;
     function
         .call(&mut store, ())
+        .map_err(anyhow::Error::from)
         .context("calling zyvor_plugin_ok")
 }
 
