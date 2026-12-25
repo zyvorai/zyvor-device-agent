@@ -10,6 +10,8 @@
 
 </div>
 
+<p align="center"><b>Ask a gateway what it is, and get only what is really there.</b></p>
+
 ![How it fits together: the agent discovers Linux hardware, serves a local API and dashboard, publishes to Nodra and exposes Fleet-compatible inventory](docs/ux/readme-how-it-works.jpg)
 
 A small Linux hardware edge agent for ARM64 and amd64 gateways. It discovers the box, reports its physical interfaces and health, and serves a local REST API and dashboard. No Kubernetes and no cloud required.
