@@ -276,4 +276,176 @@ ca_file = "/etc/zyvor/mqtt-ca.pem"
         assert_eq!(cfg.tls.ca_file, "/etc/zyvor/mqtt-ca.pem");
         assert_eq!(cfg.port, 8883);
     }
+
+    // Real handshakes against a local TLS broker, so that a change in the TLS
+    // stack under rumqttc cannot silently stop verifying certificates.
+    mod handshake {
+        use super::*;
+        use rcgen::{
+            BasicConstraints, CertificateParams, CertifiedIssuer, ExtendedKeyUsagePurpose, IsCa,
+            KeyPair,
+        };
+        use rumqttc::ConnectReturnCode;
+        use tokio::{
+            io::{AsyncReadExt, AsyncWriteExt},
+            net::TcpListener,
+        };
+        use tokio_rustls::{
+            rustls::{
+                crypto::aws_lc_rs, pki_types::PrivateKeyDer, server::WebPkiClientVerifier,
+                RootCertStore, ServerConfig,
+            },
+            TlsAcceptor,
+        };
+
+        type Ca = CertifiedIssuer<'static, KeyPair>;
+
+        fn ca() -> Ca {
+            let mut params = CertificateParams::new(Vec::new()).unwrap();
+            params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+            CertifiedIssuer::self_signed(params, KeyPair::generate().unwrap()).unwrap()
+        }
+
+        fn leaf(
+            ca: &Ca,
+            name: &str,
+            usage: ExtendedKeyUsagePurpose,
+        ) -> (rcgen::Certificate, KeyPair) {
+            let mut params = CertificateParams::new(vec![name.to_string()]).unwrap();
+            params.extended_key_usages = vec![usage];
+            let key = KeyPair::generate().unwrap();
+            (params.signed_by(&key, ca).unwrap(), key)
+        }
+
+        /// A broker that requires a client certificate from `client_ca`.
+        async fn broker(server_ca: &Ca, server_name: &str, client_ca: &Ca) -> u16 {
+            let (cert, key) = leaf(server_ca, server_name, ExtendedKeyUsagePurpose::ServerAuth);
+            let mut roots = RootCertStore::empty();
+            roots.add(client_ca.der().clone()).unwrap();
+            let provider = Arc::new(aws_lc_rs::default_provider());
+            let verifier =
+                WebPkiClientVerifier::builder_with_provider(Arc::new(roots), provider.clone())
+                    .build()
+                    .unwrap();
+            let config = ServerConfig::builder_with_provider(provider)
+                .with_safe_default_protocol_versions()
+                .unwrap()
+                .with_client_cert_verifier(verifier)
+                .with_single_cert(
+                    vec![cert.der().clone()],
+                    PrivateKeyDer::try_from(key.serialize_der()).unwrap(),
+                )
+                .unwrap();
+            let acceptor = TlsAcceptor::from(Arc::new(config));
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            tokio::spawn(async move {
+                let (tcp, _) = listener.accept().await.unwrap();
+                let Ok(mut stream) = acceptor.accept(tcp).await else {
+                    return;
+                };
+                let mut connect = [0u8; 256];
+                if stream.read(&mut connect).await.unwrap_or(0) == 0 {
+                    return;
+                }
+                let _ = stream.write_all(&[0x20, 0x02, 0x00, 0x00]).await;
+                let _ = stream.read(&mut connect).await;
+            });
+            port
+        }
+
+        /// Writes the PEM files and connects the way `publisher_loop` does.
+        async fn connect(
+            port: u16,
+            trusted_ca: Option<&Ca>,
+            client_ca: Option<&Ca>,
+        ) -> Result<(), String> {
+            static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+            let dir = std::env::temp_dir().join(format!(
+                "da-mqtt-tls-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            ));
+            fs::create_dir_all(&dir).unwrap();
+            let write = |name: &str, pem: String| {
+                let path = dir.join(name);
+                fs::write(&path, pem).unwrap();
+                path.to_string_lossy().into_owned()
+            };
+            let mut tls = NodraTlsConfig {
+                enabled: true,
+                ..NodraTlsConfig::default()
+            };
+            if let Some(ca) = trusted_ca {
+                tls.ca_file = write("ca.pem", ca.pem());
+            }
+            if let Some(ca) = client_ca {
+                let (cert, key) = leaf(ca, "device", ExtendedKeyUsagePurpose::ClientAuth);
+                tls.cert_file = write("client.pem", cert.pem());
+                tls.key_file = write("client.key", key.serialize_pem());
+            }
+            let mut options = MqttOptions::new("tls-test", "localhost", port);
+            options.set_transport(mqtt_transport(&tls).unwrap().unwrap());
+            fs::remove_dir_all(&dir).unwrap();
+            let (_client, mut eventloop) = AsyncClient::new(options, 4);
+            let event = tokio::time::timeout(Duration::from_secs(10), eventloop.poll())
+                .await
+                .expect("MQTT connect timed out");
+            match event.map_err(|error| format!("{error:?}"))? {
+                Event::Incoming(Packet::ConnAck(ack)) => {
+                    assert_eq!(ack.code, ConnectReturnCode::Success);
+                    Ok(())
+                }
+                other => panic!("expected ConnAck, got {other:?}"),
+            }
+        }
+
+        fn tls_error(result: Result<(), String>) -> String {
+            result.expect_err("connection must be refused")
+        }
+
+        #[tokio::test]
+        async fn client_certificate_connects() {
+            let (server_ca, client_ca) = (ca(), ca());
+            let port = broker(&server_ca, "localhost", &client_ca).await;
+            connect(port, Some(&server_ca), Some(&client_ca))
+                .await
+                .unwrap();
+        }
+
+        #[tokio::test]
+        async fn missing_client_certificate_is_refused() {
+            let (server_ca, client_ca) = (ca(), ca());
+            let port = broker(&server_ca, "localhost", &client_ca).await;
+            let error = tls_error(connect(port, Some(&server_ca), None).await);
+            assert!(error.contains("CertificateRequired"), "{error}");
+        }
+
+        #[tokio::test]
+        async fn client_certificate_from_another_ca_is_refused() {
+            let (server_ca, client_ca) = (ca(), ca());
+            let port = broker(&server_ca, "localhost", &client_ca).await;
+            tls_error(connect(port, Some(&server_ca), Some(&ca())).await);
+        }
+
+        #[tokio::test]
+        async fn untrusted_broker_is_refused() {
+            let (server_ca, client_ca) = (ca(), ca());
+            let port = broker(&server_ca, "localhost", &client_ca).await;
+            let error = tls_error(connect(port, Some(&ca()), Some(&client_ca)).await);
+            assert!(error.contains("InvalidCertificate"), "{error}");
+
+            let port = broker(&server_ca, "localhost", &client_ca).await;
+            let error = tls_error(connect(port, None, None).await);
+            assert!(error.contains("InvalidCertificate"), "{error}");
+        }
+
+        #[tokio::test]
+        async fn wrong_broker_name_is_refused() {
+            let (server_ca, client_ca) = (ca(), ca());
+            let port = broker(&server_ca, "other.example", &client_ca).await;
+            let error = tls_error(connect(port, Some(&server_ca), Some(&client_ca)).await);
+            assert!(error.contains("NotValidForName"), "{error}");
+        }
+    }
 }
