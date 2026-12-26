@@ -219,7 +219,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         cfg.server.state_dir = dir.display().to_string();
-        let key = rcgen::KeyPair::generate().unwrap();
+        let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
         let key_path = dir.join("key.pem");
         std::fs::write(&key_path, key.serialize_pem()).unwrap();
         cfg.auth.mtls.key_file = key_path.display().to_string();

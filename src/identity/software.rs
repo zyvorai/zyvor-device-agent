@@ -13,7 +13,8 @@ pub struct SoftwareKey {
 impl SoftwareKey {
     pub fn generate() -> anyhow::Result<Self> {
         Ok(Self {
-            key_pair: rcgen::KeyPair::generate().context("generating device keypair")?,
+            key_pair: rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)
+                .context("generating device keypair")?,
         })
     }
 

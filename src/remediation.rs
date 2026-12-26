@@ -280,7 +280,7 @@ mod tests {
 
     fn test_keypair() -> (String, String) {
         use p256::pkcs8::EncodePublicKey;
-        let generated = rcgen::KeyPair::generate().unwrap();
+        let generated = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
         let signing = SigningKey::from_pkcs8_pem(&generated.serialize_pem()).unwrap();
         let public = signing
             .verifying_key()

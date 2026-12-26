@@ -115,7 +115,7 @@ mod tests {
 
     #[test]
     fn software_key_round_trip() {
-        let key = rcgen::KeyPair::generate().unwrap();
+        let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
         let payload = b"{\"deviceId\":\"ZY-1\",\"sequence\":1}";
         let block = sign_pem(&key.serialize_pem(), payload).unwrap();
         verify(&block, payload).unwrap();
