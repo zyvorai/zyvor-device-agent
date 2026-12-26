@@ -3,6 +3,7 @@ FROM rust:1.100-bookworm AS backend
 WORKDIR /src
 COPY Cargo.toml Cargo.lock* ./
 COPY src ./src
+COPY vendor ./vendor
 RUN cargo build --release --locked || cargo build --release
 
 FROM node:26-bookworm-slim AS dashboard
