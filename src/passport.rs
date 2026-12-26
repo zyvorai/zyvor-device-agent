@@ -285,7 +285,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("zyvor-passport-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
-        let key = rcgen::KeyPair::generate().unwrap();
+        let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
         let key_path = dir.join("device-key.pem");
         fs::write(&key_path, key.serialize_pem()).unwrap();
         cfg.auth.mtls.key_file = key_path.display().to_string();
