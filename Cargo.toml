@@ -53,7 +53,7 @@ libc = "0.2"
 netlink-sys = { version = "0.9.0", features = ["tokio_socket"], optional = true }
 nix = { version = "0.31", features = ["process", "socket", "user"] }
 p256 = { version = "0.14.0", features = ["ecdsa", "pem", "pkcs8"] }
-qrcode = "0.14.1"
+qrcode = "0.15.0"
 tar = "0.4.44"
 rcgen = "0.14.7"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json"] }
